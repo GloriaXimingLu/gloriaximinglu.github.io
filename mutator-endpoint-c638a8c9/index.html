@@ -235,7 +235,7 @@
       <rect x="285" y="24" width="250" height="52" rx="8" fill="var(--pivotb)" stroke="var(--pivot)"/>
       <text x="410" y="45" fill="var(--pivot)" font-weight="700">0 &lt; m &lt; K · mixed = pivot</text><text x="410" y="63" fill="var(--pivot)" font-size="11">GLM is close but inconsistent → train A</text>
       <rect x="550" y="24" width="250" height="52" rx="8" fill="#fbe9e6" stroke="var(--bad)"/>
-      <text x="675" y="45" fill="var(--bad)" font-weight="700">m = 0 · all fail</text><text x="675" y="63" fill="var(--bad)" font-size="11">beyond GLM alone → endpoint B (§4)</text>
+      <text x="675" y="45" fill="var(--bad)" font-weight="700">m = 0 · all fail</text><text x="675" y="63" fill="var(--bad)" font-size="11">GLM alone can't → re-roll with tools (§4)</text>
     </g>
   </svg>
   <figcaption><b>Figure 3.</b> Three regimes per turn. PivotRL discards zero-variance turns on <em>both</em> ends — all-match (nothing to learn) and all-fail (no success to learn from) — and trains only the mixed pivots. The all-fail tail is what §4 rescues.</figcaption>
@@ -286,92 +286,88 @@
   </figure>
 
   <!-- ===================== ENDPOINT B ===================== -->
-  <h2 id="escalate"><span class="n">4</span>Endpoint B: GLM + ToolOrchestra</h2>
+  <h2 id="escalate"><span class="n">4</span>Endpoint B: tool-augmented pivots (GLM + ToolOrchestra)</h2>
   <p>
-    The all-fail turns are beyond GLM alone. Endpoint B keeps GLM as the controller but lets it call a
-    <span class="chip c-tool">frontier model as a tool</span> (the ToolOrchestra mechanism: reason → call a tool → observe). Crucially,
-    B is trained <b>over all turns, not just the hard tail</b> — that is what teaches it restraint. At each turn it chooses to answer
-    directly or to escalate, under a cost-aware reward: hard-gate on the functional match, then subtract cost.
+    Endpoint B is trained in the <b>same PivotRL loop</b> as endpoint A, jointly — the two share the solo-pivot updates and diverge
+    only on the <span class="mono">m = 0</span> turns. When GLM alone all-fails, the group is degenerate (every sample scores 0) and
+    carries no gradient. Instead of dropping the turn, re-roll it with GLM <b>allowed to call a frontier model as a tool</b> (the
+    ToolOrchestra action space: reason → call a tool → observe) and add those rollouts to the same pool:
   </p>
-  <div class="eq">R(turn) = 𝟙[ match ] · ( P<sub>out</sub> − P<sub>$</sub>·$(turn) − P<sub>lat</sub>·latency(turn) )&nbsp;&nbsp;<span class="c"># outcome-gated, cost-penalized; P = preference weights</span></div>
+  <div class="eq">m = 0&nbsp; → &nbsp;pool ← pool ∪ { GLM+tool rollouts at s }&nbsp; → &nbsp;re-count m over the augmented pool&nbsp;&nbsp;<span class="c"># give the group a positive to learn from</span></div>
   <p>
-    On an easy or pivot turn, answering directly already matches at low cost, so a frontier call is strictly dominated (same match,
-    higher cost) — the policy learns not to escalate. On an all-fail turn, only escalation reaches a match, so the frontier call earns
-    its cost. The learned policy therefore spends a frontier call exactly on the hard tail.
+    If the tool matches on some samples, the augmented pool is a pivot again (<span class="mono">0 &lt; m &lt; K</span>): the <em>same</em>
+    group-relative update now reinforces the successful <b>tool-calling</b> actions and suppresses the failing solo ones — so GLM
+    learns that at this state it must call the tool rather than solve alone. If even with the tool <span class="mono">m = 0</span>, the
+    turn is dropped (as is <span class="mono">m = K</span>, already solved). Because tool rollouts enter the pool <b>only on
+    <span class="mono">m = 0</span> turns</b>, GLM is trained to escalate exactly where it cannot solve alone; the restraint is
+    structural, not a cost penalty. One loop yields a single GLM+ToolOrchestra endpoint — endpoint A is the same policy with tools off.
   </p>
 
   <figure>
-  <svg viewBox="0 0 820 300" role="img" aria-label="Endpoint B orchestrator: per-turn choice to answer or call a frontier tool under a cost-aware reward, trained over all turns">
+  <svg viewBox="0 0 820 300" role="img" aria-label="Joint per-turn loop: GLM alone gives m; mixed trains directly; m=0 re-rolls with a tool to reform a pivot that teaches tool-calling; else skip">
     <defs><marker id="a5" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8a8f98"/></marker></defs>
-    <!-- per-turn choice -->
-    <circle cx="60" cy="96" r="9" fill="#9aa3ad"/><text x="60" y="74" font-size="11" fill="var(--muted)" text-anchor="middle" font-weight="700">any turn</text>
-    <line x1="72" y1="96" x2="108" y2="96" stroke="#8a8f98" stroke-width="1.3" marker-end="url(#a5)"/>
-    <rect x="110" y="72" width="128" height="48" rx="8" fill="var(--toolb)" stroke="#c9b6e6"/>
-    <text x="174" y="92" font-size="12" font-weight="700" fill="var(--tool)" text-anchor="middle">orchestrator</text>
-    <text x="174" y="108" font-size="10.5" fill="var(--muted)" text-anchor="middle">endpoint B · GLM</text>
-    <path d="M238,84 L286,60" fill="none" stroke="var(--glm)" stroke-width="1.5" marker-end="url(#a5)"/>
-    <path d="M238,108 L286,132" fill="none" stroke="var(--tool)" stroke-width="1.5" marker-end="url(#a5)"/>
-    <rect x="288" y="40" width="176" height="40" rx="8" fill="var(--glmb)" stroke="#a9d8ce"/>
-    <text x="376" y="58" font-size="11.5" font-weight="700" fill="var(--glm)" text-anchor="middle">answer directly</text>
-    <text x="376" y="73" font-size="10" fill="var(--muted)" text-anchor="middle">cheap · matches on easy/pivot turns</text>
-    <rect x="288" y="112" width="176" height="40" rx="8" fill="var(--toolb)" stroke="#c9b6e6"/>
-    <text x="376" y="130" font-size="11.5" font-weight="700" fill="var(--tool)" text-anchor="middle">call frontier model (tool)</text>
-    <text x="376" y="145" font-size="10" fill="var(--muted)" text-anchor="middle">costly · reaches a match on hard turns</text>
-    <line x1="464" y1="96" x2="506" y2="96" stroke="#8a8f98" stroke-width="1.3" marker-end="url(#a5)"/>
-    <rect x="508" y="70" width="180" height="52" rx="8" fill="#fff" stroke="var(--slate)"/>
-    <text x="598" y="90" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">cost-aware reward</text>
-    <text x="598" y="107" font-size="10.5" fill="var(--muted)" text-anchor="middle">match-gated, cost-penalized</text>
-    <!-- learned policy strip -->
-    <text x="24" y="196" font-size="12" font-weight="700" fill="var(--ink)">learned policy across turns (trained on all of them)</text>
-    <g font-size="11" text-anchor="middle">
-      <rect x="40" y="212" width="220" height="60" rx="8" fill="var(--slateb)" stroke="var(--slate)"/>
-      <text x="150" y="234" fill="var(--slate)" font-weight="700">easy / pivot turns</text><text x="150" y="252" fill="var(--glm)">answer directly (GLM)</text><text x="150" y="266" font-size="10" fill="var(--muted)">no frontier call</text>
-      <rect x="300" y="212" width="220" height="60" rx="8" fill="#fbe9e6" stroke="var(--bad)"/>
-      <text x="410" y="234" fill="var(--bad)" font-weight="700">hard tail (all-fail turns)</text><text x="410" y="252" fill="var(--tool)">escalate → frontier tool</text><text x="410" y="266" font-size="10" fill="var(--muted)">spend only here</text>
-      <rect x="560" y="212" width="236" height="60" rx="8" fill="#fff" stroke="var(--tool)"/>
-      <text x="678" y="238" fill="var(--tool)" font-weight="700">endpoint B: GLM + ToolOrchestra</text><text x="678" y="256" font-size="10.5" fill="var(--muted)">recovers value at selective cost</text>
-    </g>
+    <circle cx="40" cy="146" r="9" fill="#9aa3ad"/><text x="40" y="124" font-size="11" fill="var(--muted)" text-anchor="middle" font-weight="700">turn</text>
+    <line x1="52" y1="146" x2="84" y2="146" stroke="#8a8f98" stroke-width="1.3" marker-end="url(#a5)"/>
+    <rect x="86" y="122" width="150" height="48" rx="8" fill="var(--glmb)" stroke="#a9d8ce"/>
+    <text x="161" y="143" font-size="12" font-weight="700" fill="var(--glm)" text-anchor="middle">GLM alone</text>
+    <text x="161" y="159" font-size="10.5" fill="var(--muted)" text-anchor="middle">K samples → m matches</text>
+    <!-- three regime branches -->
+    <path d="M236,134 L292,58" fill="none" stroke="var(--slate)" stroke-width="1.4" marker-end="url(#a5)"/>
+    <path d="M236,146 L292,124" fill="none" stroke="var(--pivot)" stroke-width="1.6" marker-end="url(#a5)"/>
+    <path d="M236,158 L292,206" fill="none" stroke="var(--tool)" stroke-width="1.6" marker-end="url(#a5)"/>
+    <rect x="294" y="38" width="196" height="42" rx="8" fill="var(--slateb)" stroke="var(--slate)"/>
+    <text x="392" y="57" font-size="11.5" font-weight="700" fill="var(--slate)" text-anchor="middle">m = K → skip</text>
+    <text x="392" y="72" font-size="10" fill="var(--muted)" text-anchor="middle">already solved · no gradient</text>
+    <rect x="294" y="102" width="238" height="44" rx="8" fill="var(--pivotb)" stroke="var(--pivot)"/>
+    <text x="413" y="121" font-size="11.5" font-weight="700" fill="var(--pivot)" text-anchor="middle">0 &lt; m &lt; K → pivot</text>
+    <text x="413" y="137" font-size="10" fill="var(--muted)" text-anchor="middle">PivotRL: GLM learns to solve directly</text>
+    <rect x="294" y="182" width="238" height="46" rx="8" fill="var(--toolb)" stroke="var(--tool)"/>
+    <text x="413" y="202" font-size="11.5" font-weight="700" fill="var(--tool)" text-anchor="middle">m = 0 → re-roll with tool</text>
+    <text x="413" y="218" font-size="10" fill="var(--muted)" text-anchor="middle">GLM + frontier model → add to pool</text>
+    <!-- tool sub-branches -->
+    <path d="M532,200 L590,178" fill="none" stroke="var(--tool)" stroke-width="1.4" marker-end="url(#a5)"/>
+    <text x="540" y="182" font-size="9.5" fill="var(--tool)">matches</text>
+    <path d="M532,214 L590,246" fill="none" stroke="var(--slate)" stroke-width="1.4" marker-end="url(#a5)"/>
+    <text x="544" y="242" font-size="9.5" fill="var(--slate)">fails</text>
+    <rect x="592" y="156" width="222" height="44" rx="8" fill="#fff" stroke="var(--tool)"/>
+    <text x="703" y="175" font-size="11.5" font-weight="700" fill="var(--tool)" text-anchor="middle">pivot → learn to CALL tool</text>
+    <text x="703" y="191" font-size="10" fill="var(--muted)" text-anchor="middle">same PivotRL update</text>
+    <rect x="592" y="232" width="176" height="36" rx="8" fill="var(--slateb)" stroke="var(--slate)"/>
+    <text x="680" y="254" font-size="11" font-weight="700" fill="var(--slate)" text-anchor="middle">still m = 0 → drop</text>
+    <text x="294" y="286" font-size="10.5" fill="var(--muted)">one loop → one endpoint; tool rollouts enter only at m=0 (endpoint A = tools off).</text>
   </svg>
-  <figcaption><b>Figure 5.</b> Endpoint B is an orchestrator trained across every turn with ToolOrchestra's cost-aware reward. Because answering directly is cheaper and already matches on the easy and pivot turns, the cost penalty drives the policy to escalate to a frontier-model tool call only on the all-fail hard tail — the turns endpoint A cannot reach.</figcaption>
+  <figcaption><b>Figure 5.</b> The joint loop, per turn. GLM alone gives m matches of K. Mixed turns (0&lt;m&lt;K) are pivots that train GLM to solve directly. When GLM alone fails (m=0), the pool is re-rolled with a frontier-model tool call and those rollouts are added; if that yields matches the pool is a pivot again and the <em>same</em> update teaches GLM to call the tool — otherwise the turn is dropped. Because tool rollouts enter only at m=0, escalation is selective by construction, without a cost penalty.</figcaption>
   </figure>
 
   <!-- ===================== PIPELINE ===================== -->
   <h2 id="pipeline"><span class="n">5</span>Full pipeline</h2>
   <p>
-    End to end: collected Fable trajectories → per-turn units → per-turn GLM sampling and functional match against Fable → the two
-    training tracks (endpoint A on pivots via PivotRL; endpoint B over all turns via ToolOrchestra). Both trained endpoints drop into
-    the same <code>--mutator-endpoint</code> slot and are re-measured by the §1 baseline, closing the loop.
+    End to end, it is <b>one loop</b>: collected Fable trajectories → per-turn units → GLM samples with functional match against Fable
+    (m) → the PivotRL update. Mixed pivots train GLM to solve directly; <span class="mono">m = 0</span> turns are re-rolled with a tool
+    and, when that reforms a pivot, train GLM to call the tool. The single trained GLM+ToolOrchestra endpoint (and GLM-solo, tools off)
+    drops into the same <code>--mutator-endpoint</code> slot and is re-measured by the §1 baseline, closing the loop.
   </p>
   <figure>
-  <svg viewBox="0 0 820 250" role="img" aria-label="Full pipeline from Fable trajectories to two trained endpoints, re-measured by the baseline">
+  <svg viewBox="0 0 820 210" role="img" aria-label="One training loop from Fable trajectories to a single GLM+ToolOrchestra endpoint, re-measured by the baseline">
     <defs><marker id="a6" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8a8f98"/></marker></defs>
     <g font-size="11.5" text-anchor="middle">
-      <rect x="16" y="58" width="118" height="52" rx="8" fill="var(--fableb)" stroke="#e6cfa0"/><text x="75" y="80" fill="var(--fable)" font-weight="700">Fable</text><text x="75" y="96" fill="var(--fable)">trajectories</text>
-      <rect x="160" y="58" width="112" height="52" rx="8" fill="#fff" stroke="var(--line)"/><text x="216" y="80" fill="var(--ink)">per-turn units</text><text x="216" y="96" fill="var(--muted)" font-size="10.5">(s, a*)</text>
-      <rect x="298" y="58" width="150" height="52" rx="8" fill="var(--glmb)" stroke="#a9d8ce"/><text x="373" y="80" fill="var(--glm)" font-weight="700">GLM K samples</text><text x="373" y="96" fill="var(--glm)">match vs Fable → m</text>
+      <rect x="12" y="50" width="112" height="52" rx="8" fill="var(--fableb)" stroke="#e6cfa0"/><text x="68" y="72" fill="var(--fable)" font-weight="700">Fable</text><text x="68" y="88" fill="var(--fable)">trajectories</text>
+      <rect x="138" y="50" width="108" height="52" rx="8" fill="#fff" stroke="var(--line)"/><text x="192" y="72" fill="var(--ink)">per-turn units</text><text x="192" y="88" fill="var(--muted)" font-size="10.5">(s, a*)</text>
+      <rect x="260" y="50" width="134" height="52" rx="8" fill="var(--glmb)" stroke="#a9d8ce"/><text x="327" y="72" fill="var(--glm)" font-weight="700">GLM K samples</text><text x="327" y="88" fill="var(--glm)">match vs Fable → m</text>
+      <rect x="408" y="50" width="176" height="52" rx="8" fill="var(--pivotb)" stroke="var(--pivot)"/><text x="496" y="70" fill="var(--pivot)" font-weight="700">PivotRL update</text><text x="496" y="86" fill="var(--muted)" font-size="10">pivots · m=0 → +tool → pivot</text>
+      <rect x="598" y="50" width="210" height="52" rx="8" fill="#fff" stroke="var(--tool)"/><text x="703" y="70" fill="var(--tool)" font-weight="700">GLM+ToolOrchestra</text><text x="703" y="86" fill="var(--muted)" font-size="10">endpoint (A = tools off)</text>
     </g>
     <g fill="none" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a6)">
-      <path d="M134,84 L158,84"/><path d="M272,84 L296,84"/>
+      <path d="M124,76 L136,76"/><path d="M246,76 L258,76"/><path d="M394,76 L406,76"/><path d="M584,76 L596,76"/>
     </g>
-    <!-- two tracks -->
-    <path d="M448,72 L500,44" fill="none" stroke="var(--pivot)" stroke-width="1.4" marker-end="url(#a6)"/>
-    <path d="M448,96 L500,132" fill="none" stroke="var(--tool)" stroke-width="1.4" marker-end="url(#a6)"/>
-    <text x="456" y="44" font-size="9.5" fill="var(--pivot)">pivots</text>
-    <text x="448" y="128" font-size="9.5" fill="var(--tool)">all turns</text>
-    <g font-size="11.5" text-anchor="middle">
-      <rect x="502" y="22" width="186" height="46" rx="8" fill="#fff" stroke="var(--pivot)"/><text x="595" y="41" fill="var(--pivot)" font-weight="700">PivotRL on pivots</text><text x="595" y="57" fill="var(--muted)" font-size="10.5">→ endpoint A: GLM</text>
-      <rect x="502" y="120" width="186" height="46" rx="8" fill="#fff" stroke="var(--tool)"/><text x="595" y="139" fill="var(--tool)" font-weight="700">ToolOrchestra, cost-aware</text><text x="595" y="155" fill="var(--muted)" font-size="10.5">→ endpoint B: GLM+TO</text>
-    </g>
-    <!-- baseline loop -->
-    <rect x="300" y="192" width="220" height="44" rx="8" fill="var(--panel)" stroke="var(--muted)"/>
-    <text x="410" y="211" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">re-run §1 baseline on A, B</text>
-    <text x="410" y="227" font-size="10.5" fill="var(--muted)" text-anchor="middle">measure the closed gap</text>
-    <path d="M595,68 L595,182 L522,196" fill="none" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a6)"/>
-    <path d="M595,166 L595,182" fill="none" stroke="#8a8f98" stroke-width="1.4"/>
-    <path d="M300,214 L75,214 L75,112" fill="none" stroke="#8a8f98" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a6)"/>
-    <text x="92" y="230" font-size="10" fill="var(--muted)">iterate: collect more</text>
+    <rect x="288" y="150" width="252" height="40" rx="8" fill="var(--panel)" stroke="var(--muted)"/>
+    <text x="414" y="168" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">re-run §1 baseline (tools on / off)</text>
+    <text x="414" y="183" font-size="10" fill="var(--muted)" text-anchor="middle">measure the closed gap</text>
+    <path d="M703,102 L703,170 L542,170" fill="none" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a6)"/>
+    <path d="M288,170 L60,170 L60,104" fill="none" stroke="#8a8f98" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a6)"/>
+    <text x="150" y="186" font-size="10" fill="var(--muted)">iterate: collect more</text>
   </svg>
-  <figcaption><b>Figure 6.</b> The full loop. Both endpoints are produced from the same per-turn data — A from the pivots, B from all turns — then re-measured against Fable by the §1 baseline to report the recovered value and the cost saved. New mutator runs on any endpoint yield more reference trajectories for the next round.</figcaption>
+  <figcaption><b>Figure 6.</b> One loop. The same PivotRL update trains both behaviors — solving directly on the pivots, and calling a tool on the m=0 turns whose pool a tool re-roll reforms into a pivot. It yields a single GLM+ToolOrchestra endpoint (GLM-solo is the same policy with tools disabled), re-measured against Fable by the §1 baseline. New mutator runs yield more reference trajectories for the next round.</figcaption>
   </figure>
 
   <!-- ===================== OPEN QUESTIONS ===================== -->
@@ -386,8 +382,8 @@
         <td>PivotRL locates pivots from the variance of <em>continued rollouts to termination</em> — but here the terminal signal is sparse and hundreds of turns away. The doc approximates the pivot signal with the cheaper per-turn functional match <span class="mono">m</span>; other candidates are a short partial rollout or a learned critic. This choice determines what "mixed, low mean" actually measures.</td></tr>
       <tr><td><b>Off-policy shift (Fable → GLM)</b></td>
         <td>PivotRL's reference and policy share model lineage; here the reference (Fable) is a different, stronger model with a different tool-use and formatting style. Functional equivalence may absorb this, or a GLM-generated reference (rejection-sampled to Fable's per-turn outcomes) may be needed to keep pivots on-policy for GLM.</td></tr>
-      <tr><td><b>Escalation stability</b></td>
-        <td>Set K and the match threshold. ToolOrchestra's cost-aware reward was validated with a clean task-level correctness signal; here its outcome term is a noisier per-turn match, which raises the risk of reward-hacking the verifier. B must also see enough easy turns to learn restraint, not only the hard tail.</td></tr>
+      <tr><td><b>Tool-augmentation &amp; over-escalation</b></td>
+        <td>Set K and the match threshold. The <span class="mono">m = 0</span> re-roll only reforms a pivot when the frontier tool actually matches Fable — so how much of the hard tail is recoverable? And because those pivots mix failing solo samples with succeeding tool samples, the update must teach <em>state-dependent</em> tool-calling (call when the turn is genuinely hard), not a blanket "always call the tool"; whether GLM then emits the call unprompted at test time is what to verify. The per-turn match verifier remains hackable.</td></tr>
     </tbody>
   </table>
 
@@ -405,7 +401,7 @@
     <li>Learning to Discover at Test Time (TTT-Discover). arXiv:2601.16175. Test-time RL on a single problem; single-timestep MDP; continuous rewards; sparse/binary long-horizon named as future work.</li>
     <li>PivotRL: High Accuracy Agentic Post-Training at Low Compute Cost. arXiv:2603.21383. Turn-level RL on existing trajectories; pivots = intermediate turns with high outcome variance and low mean; functional-equivalence reward; GRPO-style per-pivot objective; ≈4× fewer rollout turns than end-to-end RL at parity on coding.</li>
   </ol>
-  <p class="small">Trajectory statistics (turns, tool calls, cost, per-task tokens, val ≈ 0.90) are from the reference run <span class="mono">crossover_run_58</span>. Reward and objective forms follow the cited papers. The Fable-as-reference recipe, the three-regime split, and the ToolOrchestra escalation combined with PivotRL are design intent, not established by any single paper (§6).</p>
+  <p class="small">Trajectory statistics (turns, tool calls, cost, per-task tokens, val ≈ 0.90) are from the reference run <span class="mono">crossover_run_58</span>. Reward and objective forms follow the cited papers. The Fable-as-reference recipe, the three-regime split, and training ToolOrchestra tool-use <em>inside</em> the PivotRL loop by augmenting the m=0 pool are design intent, not established by any single paper (§6).</p>
 
   <div class="foot">Design doc · draft. Endpoint mechanism and trajectory statistics are from the current system; paper mechanisms are verified against the cited arXiv sources.</div>
 </main>
