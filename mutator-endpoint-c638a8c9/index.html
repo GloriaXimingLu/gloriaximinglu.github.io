@@ -178,41 +178,43 @@
   <!-- ===================== WHY NOT E2E ===================== -->
   <h2 id="why"><span class="n">2</span>Why not train the endpoint end-to-end</h2>
   <p>
-    A mutator episode is long and its reward is terminal. On the reference run, one iteration is <b>160–290 turns</b>,
-    <b>76–139 tool calls</b>, hours of wall-clock, and up to millions of context tokens; the only ground-truth signal is the
-    held-out value measured <em>after</em> the whole episode commits. Training the endpoint by end-to-end reinforcement learning on
-    that signal means assigning credit across hundreds of turns from one sparse reward, with the full episode context resident at
-    every step.
+    In TTT-Discover, one mutation is a <b>single-turn edit</b> scored by an immediate, continuous reward: credit is clear — an edit's
+    value comes straight from its own score (and propagates through its descendants under state reuse), and the state fits in context.
+    Our setting breaks both properties. One mutator "mutation" is not a single edit but a <b>full agentic episode</b> — 160–290 turns,
+    76–139 tool calls — and the only reward is the held-out val delta at the very end. So (i) credit is unclear across the hundreds of
+    turns that produced that delta, and (ii) the whole trajectory may not even fit in GLM's context. End-to-end — or test-time — RL on
+    that signal is impractical here.
   </p>
   <figure>
-  <svg viewBox="0 0 820 268" role="img" aria-label="A long trajectory, a single terminal reward, and growing context">
+  <svg viewBox="0 0 820 256" role="img" aria-label="Contrast: TTT-Discover single-turn mutation with an immediate reward vs the mutator's 160-290-turn episode with one terminal reward">
     <defs><marker id="a2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L7,4 L0,8 z" fill="var(--slate)"/></marker></defs>
-    <!-- band A: rail -->
-    <text x="24" y="34" font-size="11.5" fill="var(--muted)">one episode →</text>
-    <text x="400" y="34" font-size="10.5" fill="var(--muted)" text-anchor="middle">≈160–290 turns · 76–139 tool calls · up to ~4M context tokens</text>
-    <line x1="40" y1="54" x2="686" y2="54" stroke="var(--line)" stroke-width="2"/>
-    <g fill="#cf9a4a">
-      <rect x="40" y="47" width="5" height="14" rx="1"/><rect x="66" y="47" width="5" height="14" rx="1"/><rect x="92" y="47" width="5" height="14" rx="1"/><rect x="118" y="47" width="5" height="14" rx="1"/><rect x="144" y="47" width="5" height="14" rx="1"/><rect x="170" y="47" width="5" height="14" rx="1"/><rect x="196" y="47" width="5" height="14" rx="1"/><rect x="222" y="47" width="5" height="14" rx="1"/><rect x="248" y="47" width="5" height="14" rx="1"/><rect x="274" y="47" width="5" height="14" rx="1"/><rect x="300" y="47" width="5" height="14" rx="1"/><rect x="326" y="47" width="5" height="14" rx="1"/><rect x="352" y="47" width="5" height="14" rx="1"/><rect x="378" y="47" width="5" height="14" rx="1"/><rect x="404" y="47" width="5" height="14" rx="1"/><rect x="430" y="47" width="5" height="14" rx="1"/><rect x="456" y="47" width="5" height="14" rx="1"/><rect x="482" y="47" width="5" height="14" rx="1"/><rect x="508" y="47" width="5" height="14" rx="1"/><rect x="534" y="47" width="5" height="14" rx="1"/><rect x="560" y="47" width="5" height="14" rx="1"/><rect x="586" y="47" width="5" height="14" rx="1"/><rect x="612" y="47" width="5" height="14" rx="1"/><rect x="638" y="47" width="5" height="14" rx="1"/><rect x="664" y="47" width="5" height="14" rx="1"/>
-    </g>
-    <rect x="700" y="38" width="98" height="34" rx="7" fill="var(--slateb)" stroke="var(--slate)"/>
-    <text x="749" y="53" font-size="10.5" fill="var(--slate)" font-weight="700" text-anchor="middle">terminal reward</text>
-    <text x="749" y="66" font-size="10.5" fill="var(--slate)" text-anchor="middle">val Δ · sparse</text>
-    <!-- band B: credit fan-out -->
+    <text x="24" y="28" font-size="12" font-weight="700" fill="var(--ink)">TTT-Discover · one mutation = a single-turn edit</text>
+    <rect x="40" y="40" width="92" height="30" rx="6" fill="var(--panel)" stroke="var(--line)"/><text x="86" y="59" font-size="11" text-anchor="middle" fill="var(--ink)">edit</text>
+    <line x1="132" y1="55" x2="176" y2="55" stroke="var(--slate)" stroke-width="1.4" marker-end="url(#a2)"/>
+    <rect x="178" y="40" width="150" height="30" rx="6" fill="var(--slateb)" stroke="var(--slate)"/><text x="253" y="59" font-size="11" text-anchor="middle" fill="var(--slate)">immediate reward</text>
+    <text x="348" y="59" font-size="11" fill="var(--ok)">credit clear · state fits in context</text>
+    <line x1="24" y1="88" x2="796" y2="88" stroke="var(--line)"/>
+    <text x="24" y="114" font-size="12" font-weight="700" fill="var(--ink)">our mutator · one mutation = a 160–290-turn agentic episode</text>
+    <line x1="40" y1="140" x2="686" y2="140" stroke="var(--line)" stroke-width="2"/>
+    <g fill="#cf9a4a"><rect x="40" y="133" width="5" height="14" rx="1"/><rect x="66" y="133" width="5" height="14" rx="1"/><rect x="92" y="133" width="5" height="14" rx="1"/><rect x="118" y="133" width="5" height="14" rx="1"/><rect x="144" y="133" width="5" height="14" rx="1"/><rect x="170" y="133" width="5" height="14" rx="1"/><rect x="196" y="133" width="5" height="14" rx="1"/><rect x="222" y="133" width="5" height="14" rx="1"/><rect x="248" y="133" width="5" height="14" rx="1"/><rect x="274" y="133" width="5" height="14" rx="1"/><rect x="300" y="133" width="5" height="14" rx="1"/><rect x="326" y="133" width="5" height="14" rx="1"/><rect x="352" y="133" width="5" height="14" rx="1"/><rect x="378" y="133" width="5" height="14" rx="1"/><rect x="404" y="133" width="5" height="14" rx="1"/><rect x="430" y="133" width="5" height="14" rx="1"/><rect x="456" y="133" width="5" height="14" rx="1"/><rect x="482" y="133" width="5" height="14" rx="1"/><rect x="508" y="133" width="5" height="14" rx="1"/><rect x="534" y="133" width="5" height="14" rx="1"/><rect x="560" y="133" width="5" height="14" rx="1"/><rect x="586" y="133" width="5" height="14" rx="1"/><rect x="612" y="133" width="5" height="14" rx="1"/><rect x="638" y="133" width="5" height="14" rx="1"/><rect x="664" y="133" width="5" height="14" rx="1"/></g>
+    <rect x="700" y="123" width="98" height="34" rx="7" fill="var(--slateb)" stroke="var(--slate)"/>
+    <text x="749" y="138" font-size="10.5" fill="var(--slate)" font-weight="700" text-anchor="middle">terminal reward</text>
+    <text x="749" y="151" font-size="10.5" fill="var(--slate)" text-anchor="middle">val Δ · sparse</text>
     <g fill="none" stroke="var(--slate)" stroke-width="1.1" opacity="0.6" marker-end="url(#a2)">
-      <path d="M700,64 C520,118 300,118 126,64"/>
-      <path d="M700,66 C520,128 380,128 254,64"/>
-      <path d="M700,68 C540,132 470,128 408,64"/>
-      <path d="M700,70 C600,128 560,120 536,64"/>
+      <path d="M700,150 C520,190 300,190 126,148"/>
+      <path d="M700,152 C520,200 380,198 254,148"/>
+      <path d="M700,154 C540,202 470,198 408,148"/>
+      <path d="M700,156 C600,198 560,192 536,148"/>
     </g>
-    <text x="380" y="150" font-size="11" fill="var(--slate)" text-anchor="middle">one terminal number must be credited across every turn</text>
-    <!-- band C: context growth -->
-    <text x="40" y="188" font-size="11" fill="var(--muted)">context length per turn</text>
-    <line x1="40" y1="248" x2="686" y2="248" stroke="var(--line)"/>
-    <path d="M40,246 C260,242 480,224 686,190" fill="none" stroke="var(--slate)" stroke-width="1.7"/>
-    <text x="612" y="184" font-size="10.5" fill="var(--slate)">grows every turn</text>
+    <text x="360" y="214" font-size="11" fill="var(--bad)" text-anchor="middle">(i) credit unclear across the 160–290 turns</text>
+    <text x="40" y="238" font-size="11" fill="var(--bad)">(ii) the full trace may exceed GLM's context window</text>
   </svg>
-  <figcaption><b>Figure 2.</b> The end-to-end obstacle: one sparse terminal reward, hundreds of turns to credit, growing context. Test-time RL such as <em>TTT-Discover</em> is defined for a <em>single-timestep</em> MDP with a <em>continuous</em> reward and lists sparse/binary long-horizon settings as unsolved future work — so it does not lift onto this episode directly. The response is to not reward the whole trajectory, but to match Fable one turn at a time.</figcaption>
+  <figcaption><b>Figure 2.</b> The unit of credit differs. TTT-Discover credits a single-turn edit scored by an immediate, continuous reward (top). Here the unit is a 160–290-turn episode with one sparse terminal reward (bottom): credit is diffuse across the turns and the trace may exceed context — which is why TTT-Discover's single-timestep, continuous-reward method (arXiv:2601.16175) does not lift onto this episode.</figcaption>
   </figure>
+  <p>
+    The response is to not reward the whole trajectory, but to match Fable one turn at a time — turning one long-horizon
+    credit-assignment problem into many short, independent per-turn ones.
+  </p>
 
   <!-- ===================== ENDPOINT A ===================== -->
   <h2 id="pivot"><span class="n">3</span>Endpoint A: turn-level RL against Fable (PivotRL)</h2>
