@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Training the mutator's endpoint — turn-level RL from Fable trajectories</title>
+<style>
+  :root{
+    --bg:#fcfbf8; --fg:#1b1e23; --muted:#5c636d; --line:#dedad0; --panel:#faf8f2;
+    --fable:#b0791e; --fableb:#f3e4c6;
+    --glm:#1f7a6b;  --glmb:#d3ebe5;
+    --tool:#6b4ea0; --toolb:#e3daf1;
+    --pivot:#34589c; --pivotb:#dde5f3;
+    --slate:#5f6b7a; --slateb:#e7eaee;
+    --ok:#2f8f5b; --bad:#c23b2b; --ink:#20242b;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{display:flex;max-width:1200px;margin:0 auto;gap:34px;padding:0 24px}
+  nav{position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto;width:222px;flex:none;
+    padding:30px 6px 40px 0;font-size:13px;border-right:1px solid var(--line)}
+  nav b{display:block;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  nav a{display:block;color:var(--muted);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid transparent}
+  nav a:hover{color:var(--fg);border-left-color:var(--line)}
+  main{flex:1;min-width:0;max-width:860px;padding:34px 0 120px}
+  h1{font-size:28px;line-height:1.2;margin:.1em 0 .15em;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:16px;margin:0 0 6px}
+  h2{font-size:20px;margin:2.2em 0 .5em;padding-top:1.1em;border-top:1px solid var(--line);letter-spacing:-.01em}
+  h2 .n{color:var(--muted);font-weight:600;margin-right:.5em}
+  p{margin:.7em 0}
+  a{color:var(--fable)}
+  code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.85em;background:var(--panel);
+    border:1px solid var(--line);border-radius:4px;padding:.05em .35em}
+  .eq{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--panel);
+    border:1px solid var(--line);border-left:3px solid var(--slate);border-radius:6px;padding:11px 15px;margin:1em 0;overflow-x:auto}
+  .eq .c{color:var(--muted)}
+  figure{margin:1.6em 0;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+  figure svg{display:block;width:100%;height:auto}
+  figcaption{font-size:13px;color:var(--muted);padding:11px 16px;border-top:1px solid var(--line);background:var(--panel)}
+  figcaption b{color:var(--fg)}
+  table{border-collapse:collapse;width:100%;margin:1.1em 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}
+  th{background:var(--panel);font-weight:600}
+  ul,ol{padding-left:22px}li{margin:.3em 0}
+  .lede{font-size:16.5px}
+  .foot{color:var(--muted);font-size:12.5px;margin-top:56px;border-top:1px solid var(--line);padding-top:16px}
+  .chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:20px;border:1px solid var(--line)}
+  .c-fable{color:var(--fable);background:var(--fableb);border-color:#e6cfa0}
+  .c-glm{color:var(--glm);background:var(--glmb);border-color:#a9d8ce}
+  .c-tool{color:var(--tool);background:var(--toolb);border-color:#c9b6e6}
+  .c-pivot{color:var(--pivot);background:var(--pivotb);border-color:#aec3e6}
+  .mono{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+  .small{font-size:13px;color:var(--muted)}
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <b>Contents</b>
+  <a href="#frame">Setup</a>
+  <a href="#baseline">1 · Endpoint baselines</a>
+  <a href="#why">2 · Why not end-to-end RL</a>
+  <a href="#pivot">3 · Endpoint A (PivotRL)</a>
+  <a href="#escalate">4 · Endpoint B (ToolOrchestra)</a>
+  <a href="#pipeline">5 · Full pipeline</a>
+  <a href="#open">6 · Open questions</a>
+  <a href="#refs">References</a>
+</nav>
+
+<main>
+  <h1>Training the mutator's endpoint</h1>
+  <p class="sub">Turn-level RL that trains GLM to reproduce Fable's decisions, with cost-aware escalation to frontier models as tools.</p>
+
+  <!-- ===================== SETUP ===================== -->
+  <h2 id="frame"><span class="n">0</span>Setup</h2>
+  <p class="lede">
+    The mutator is an outer-loop controller: over a long sequence of tool-calling turns it edits an agent's harness,
+    runs experiments, measures held-out value, and commits the best harness. The reasoning model that drives it — its
+    <b>endpoint</b> — is a swappable slot (<code>--mutator-endpoint {glm,opus,fable}</code>); everything else (rollouts,
+    evaluation, broker, in-workspace tools) is fixed and runs on GLM. Today the endpoint is <span class="chip c-fable">Fable</span>
+    (a Claude model). The goal is to replace it with a model we train: <span class="chip c-glm">GLM</span> alone, and a
+    <span class="chip c-tool">GLM + ToolOrchestra</span> variant that can call frontier models as tools.
+  </p>
+
+  <figure>
+  <svg viewBox="0 0 820 252" role="img" aria-label="The mutator loop with a swappable endpoint slot">
+    <defs><marker id="a0" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8a8f98"/></marker></defs>
+    <rect x="24" y="24" width="470" height="204" rx="10" fill="#fff" stroke="var(--line)"/>
+    <text x="40" y="48" font-size="13" font-weight="700" fill="var(--ink)">MUTATOR · outer-loop controller</text>
+    <g font-size="12" fill="var(--ink)">
+      <rect x="44" y="66" width="126" height="34" rx="6" fill="var(--panel)" stroke="var(--line)"/><text x="107" y="87" text-anchor="middle">read failures</text>
+      <rect x="196" y="66" width="120" height="34" rx="6" fill="var(--panel)" stroke="var(--line)"/><text x="256" y="87" text-anchor="middle">edit harness</text>
+      <rect x="342" y="66" width="132" height="34" rx="6" fill="var(--panel)" stroke="var(--line)"/><text x="408" y="87" text-anchor="middle">run experiments</text>
+      <rect x="342" y="152" width="132" height="34" rx="6" fill="var(--panel)" stroke="var(--line)"/><text x="408" y="173" text-anchor="middle">measure held-out</text>
+      <rect x="196" y="152" width="120" height="34" rx="6" fill="var(--panel)" stroke="var(--line)"/><text x="256" y="173" text-anchor="middle">commit best</text>
+    </g>
+    <g fill="none" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a0)">
+      <path d="M170,83 L194,83"/><path d="M316,83 L340,83"/>
+      <path d="M408,100 L408,150"/><path d="M342,169 L318,169"/>
+      <path d="M196,169 L112,169 L107,102"/>
+    </g>
+    <text x="150" y="140" font-size="10.5" fill="var(--muted)">≈160–290 turns / iteration</text>
+    <line x1="494" y1="126" x2="556" y2="126" stroke="#8a8f98" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#a0)"/>
+    <text x="525" y="118" font-size="10.5" fill="var(--muted)" text-anchor="middle">drives</text>
+    <rect x="556" y="72" width="240" height="112" rx="10" fill="var(--panel)" stroke="var(--muted)" stroke-dasharray="5 4"/>
+    <text x="676" y="94" font-size="12.5" font-weight="700" fill="var(--ink)" text-anchor="middle">endpoint (reasoning model)</text>
+    <g font-size="12" text-anchor="middle">
+      <rect x="572" y="106" width="96" height="26" rx="13" fill="var(--fableb)" stroke="#e6cfa0"/><text x="620" y="123" fill="var(--fable)" font-weight="600">Fable · now</text>
+      <rect x="684" y="106" width="96" height="26" rx="13" fill="var(--glmb)" stroke="#a9d8ce"/><text x="732" y="123" fill="var(--glm)" font-weight="600">GLM</text>
+      <rect x="600" y="142" width="152" height="26" rx="13" fill="var(--toolb)" stroke="#c9b6e6"/><text x="676" y="159" fill="var(--tool)" font-weight="600">GLM + ToolOrchestra</text>
+    </g>
+  </svg>
+  <figcaption><b>Figure 0.</b> The endpoint is the only component we change. Swapping a chip leaves the loop, rollouts, evaluation, and tooling untouched.</figcaption>
+  </figure>
+
+  <!-- ===================== BASELINES ===================== -->
+  <h2 id="baseline"><span class="n">1</span>Step one: endpoint baselines</h2>
+  <p>
+    Before any training, run the system unchanged with each candidate endpoint and measure the outcome: the held-out value of the
+    harness the mutator produces, against the mutator's operating cost (endpoint tokens plus any frontier-tool calls). This
+    quantifies the gap training must close and defines the acceptance metric. Everything downstream of the endpoint is fixed, so any
+    difference is attributable to the endpoint.
+  </p>
+
+  <figure>
+  <svg viewBox="0 0 820 300" role="img" aria-label="Swap the endpoint, hold everything else, measure value against cost">
+    <defs><marker id="a1" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8a8f98"/></marker></defs>
+    <g font-size="12.5" text-anchor="middle" font-weight="600">
+      <rect x="24" y="42" width="150" height="34" rx="17" fill="var(--fableb)" stroke="#e6cfa0"/><text x="99" y="64" fill="var(--fable)">Fable (reference)</text>
+      <rect x="24" y="128" width="150" height="34" rx="17" fill="var(--glmb)" stroke="#a9d8ce"/><text x="99" y="150" fill="var(--glm)">GLM</text>
+      <rect x="24" y="214" width="150" height="34" rx="17" fill="var(--toolb)" stroke="#c9b6e6"/><text x="99" y="236" fill="var(--tool)">GLM + ToolOrchestra</text>
+    </g>
+    <g fill="none" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a1)">
+      <path d="M174,59 L214,110"/><path d="M174,145 L214,145"/><path d="M174,231 L214,180"/>
+    </g>
+    <rect x="216" y="96" width="176" height="98" rx="9" fill="#fff" stroke="var(--muted)"/>
+    <text x="304" y="120" font-size="12.5" font-weight="700" fill="var(--ink)" text-anchor="middle">fixed system</text>
+    <g font-size="11" fill="var(--muted)" text-anchor="middle">
+      <text x="304" y="140">mutator loop · broker</text><text x="304" y="156">rollouts · evaluation</text><text x="304" y="172">(all on GLM, unchanged)</text>
+    </g>
+    <line x1="392" y1="145" x2="430" y2="145" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a1)"/>
+    <text x="411" y="137" font-size="10.5" fill="var(--muted)" text-anchor="middle">measure</text>
+    <g transform="translate(470,44)">
+      <text x="150" y="6" font-size="12" font-weight="700" fill="var(--ink)" text-anchor="middle">value vs. cost</text>
+      <line x1="44" y1="18" x2="44" y2="206" stroke="var(--line)"/><line x1="44" y1="206" x2="300" y2="206" stroke="var(--line)"/>
+      <text x="-112" y="14" transform="rotate(-90)" font-size="11" fill="var(--muted)">harness value (held-out)</text>
+      <text x="172" y="230" font-size="11" fill="var(--muted)" text-anchor="middle">mutator operating cost ($/iter) →</text>
+      <!-- Fable value reference line -->
+      <line x1="44" y1="44" x2="300" y2="44" stroke="var(--fable)" stroke-width="1.2" stroke-dasharray="5 4"/>
+      <text x="298" y="38" font-size="10.5" fill="var(--fable)" text-anchor="end">Fable value 0.90</text>
+      <!-- points -->
+      <circle cx="250" cy="44" r="7" fill="var(--fable)"/>
+      <circle cx="78" cy="152" r="7" fill="var(--glm)"/><text x="78" y="172" font-size="11" fill="var(--glm)" text-anchor="middle" font-weight="700">GLM ?</text>
+      <circle cx="176" cy="104" r="7" fill="var(--tool)"/><text x="188" y="108" font-size="11" fill="var(--tool)" font-weight="700">GLM+TO ?</text>
+      <!-- vertical gap: reach Fable value without moving right -->
+      <line x1="78" y1="144" x2="78" y2="54" stroke="var(--slate)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#a1)"/>
+      <text x="90" y="76" font-size="10.5" fill="var(--slate)">gap to close</text>
+      <text x="90" y="90" font-size="9.5" fill="var(--slate)">(at low cost)</text>
+    </g>
+  </svg>
+  <figcaption><b>Figure 1.</b> The baseline experiment. Fable is measured (val ≈ 0.90 at ≈$45–60 endpoint cost per iteration on the reference run); GLM and GLM+ToolOrchestra are the unknowns. Training must lift GLM <em>vertically</em> toward Fable's value line without moving right — i.e. recover the value at GLM's far lower per-token cost. Re-measuring the three endpoints after training is the acceptance test (§5).</figcaption>
+  </figure>
+
+  <table>
+    <thead><tr><th>Endpoint</th><th>What runs the reasoning</th><th>Per-token cost</th><th>Expected trade</th></tr></thead>
+    <tbody>
+      <tr><td><span class="chip c-fable">Fable</span></td><td>Claude (closed) via the Anthropic API</td><td>high</td><td>reference quality, reference cost</td></tr>
+      <tr><td><span class="chip c-glm">GLM</span></td><td>GLM-5.2 (open) via the local shim</td><td>low</td><td>much cheaper; quality gap to be measured</td></tr>
+      <tr><td><span class="chip c-tool">GLM + ToolOrchestra</span></td><td>GLM, calling frontier models as tools on hard turns</td><td>low + selective frontier calls</td><td>recover quality by spending only where needed</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ===================== WHY NOT E2E ===================== -->
+  <h2 id="why"><span class="n">2</span>Why not train the endpoint end-to-end</h2>
+  <p>
+    A mutator episode is long and its reward is terminal. On the reference run, one iteration is <b>160–290 turns</b>,
+    <b>76–139 tool calls</b>, hours of wall-clock, and up to millions of context tokens; the only ground-truth signal is the
+    held-out value measured <em>after</em> the whole episode commits. Training the endpoint by end-to-end reinforcement learning on
+    that signal means assigning credit across hundreds of turns from one sparse reward, with the full episode context resident at
+    every step.
+  </p>
+  <figure>
+  <svg viewBox="0 0 820 268" role="img" aria-label="A long trajectory, a single terminal reward, and growing context">
+    <defs><marker id="a2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L7,4 L0,8 z" fill="var(--slate)"/></marker></defs>
+    <!-- band A: rail -->
+    <text x="24" y="34" font-size="11.5" fill="var(--muted)">one episode →</text>
+    <text x="400" y="34" font-size="10.5" fill="var(--muted)" text-anchor="middle">≈160–290 turns · 76–139 tool calls · up to ~4M context tokens</text>
+    <line x1="40" y1="54" x2="686" y2="54" stroke="var(--line)" stroke-width="2"/>
+    <g fill="#cf9a4a">
+      <rect x="40" y="47" width="5" height="14" rx="1"/><rect x="66" y="47" width="5" height="14" rx="1"/><rect x="92" y="47" width="5" height="14" rx="1"/><rect x="118" y="47" width="5" height="14" rx="1"/><rect x="144" y="47" width="5" height="14" rx="1"/><rect x="170" y="47" width="5" height="14" rx="1"/><rect x="196" y="47" width="5" height="14" rx="1"/><rect x="222" y="47" width="5" height="14" rx="1"/><rect x="248" y="47" width="5" height="14" rx="1"/><rect x="274" y="47" width="5" height="14" rx="1"/><rect x="300" y="47" width="5" height="14" rx="1"/><rect x="326" y="47" width="5" height="14" rx="1"/><rect x="352" y="47" width="5" height="14" rx="1"/><rect x="378" y="47" width="5" height="14" rx="1"/><rect x="404" y="47" width="5" height="14" rx="1"/><rect x="430" y="47" width="5" height="14" rx="1"/><rect x="456" y="47" width="5" height="14" rx="1"/><rect x="482" y="47" width="5" height="14" rx="1"/><rect x="508" y="47" width="5" height="14" rx="1"/><rect x="534" y="47" width="5" height="14" rx="1"/><rect x="560" y="47" width="5" height="14" rx="1"/><rect x="586" y="47" width="5" height="14" rx="1"/><rect x="612" y="47" width="5" height="14" rx="1"/><rect x="638" y="47" width="5" height="14" rx="1"/><rect x="664" y="47" width="5" height="14" rx="1"/>
+    </g>
+    <rect x="700" y="38" width="98" height="34" rx="7" fill="var(--slateb)" stroke="var(--slate)"/>
+    <text x="749" y="53" font-size="10.5" fill="var(--slate)" font-weight="700" text-anchor="middle">terminal reward</text>
+    <text x="749" y="66" font-size="10.5" fill="var(--slate)" text-anchor="middle">val Δ · sparse</text>
+    <!-- band B: credit fan-out -->
+    <g fill="none" stroke="var(--slate)" stroke-width="1.1" opacity="0.6" marker-end="url(#a2)">
+      <path d="M700,64 C520,118 300,118 126,64"/>
+      <path d="M700,66 C520,128 380,128 254,64"/>
+      <path d="M700,68 C540,132 470,128 408,64"/>
+      <path d="M700,70 C600,128 560,120 536,64"/>
+    </g>
+    <text x="380" y="150" font-size="11" fill="var(--slate)" text-anchor="middle">one terminal number must be credited across every turn</text>
+    <!-- band C: context growth -->
+    <text x="40" y="188" font-size="11" fill="var(--muted)">context length per turn</text>
+    <line x1="40" y1="248" x2="686" y2="248" stroke="var(--line)"/>
+    <path d="M40,246 C260,242 480,224 686,190" fill="none" stroke="var(--slate)" stroke-width="1.7"/>
+    <text x="612" y="184" font-size="10.5" fill="var(--slate)">grows every turn</text>
+  </svg>
+  <figcaption><b>Figure 2.</b> The end-to-end obstacle: one sparse terminal reward, hundreds of turns to credit, growing context. Test-time RL such as <em>TTT-Discover</em> is defined for a <em>single-timestep</em> MDP with a <em>continuous</em> reward and lists sparse/binary long-horizon settings as unsolved future work — so it does not lift onto this episode directly. The response is to not reward the whole trajectory, but to match Fable one turn at a time.</figcaption>
+  </figure>
+
+  <!-- ===================== ENDPOINT A ===================== -->
+  <h2 id="pivot"><span class="n">3</span>Endpoint A: turn-level RL against Fable (PivotRL)</h2>
+  <p>
+    The collected Fable trajectories are the reference. Cut each into per-turn units — a state <span class="mono">s</span> (the context
+    prefix) and Fable's action <span class="mono">a*(s)</span> (its reasoning plus a harness edit or tool call). At each turn, draw
+    <span class="mono">K</span> actions from GLM and score each by <b>functional equivalence</b> to Fable — not string match. A verifier
+    <span class="mono">M(s)</span> decides whether an action is an acceptable stand-in for <span class="mono">a*(s)</span>; let
+    <span class="mono">m</span> be how many of the K match.
+  </p>
+  <div class="eq">r<sub>func</sub>(s,a) = 𝟙[ a ∈ M(s) ]&nbsp;&nbsp;<span class="c"># functional match to Fable's turn — use this, not</span>&nbsp;&nbsp;r<sub>strict</sub>(s,a)=𝟙[a=a*(s)]&nbsp;<span class="c">(exact match, too brittle)</span><br>
+  m(s) = Σ<sub>i=1..K</sub> r<sub>func</sub>(s,a<sub>i</sub>),&nbsp;&nbsp; a<sub>i</sub> ∼ π<sub>GLM</sub>(·|s)&nbsp;&nbsp;<span class="c"># how many of K GLM samples match Fable</span></div>
+  <p>The match count splits every turn into three regimes. Following PivotRL, only the <b>mixed</b> turns — the <span class="chip c-pivot">pivots</span> — carry a training signal for GLM alone:</p>
+
+  <figure>
+  <svg viewBox="0 0 820 96" role="img" aria-label="Three regimes by match count: all-match skip, mixed pivot, all-fail hard">
+    <g font-size="12" text-anchor="middle">
+      <rect x="20" y="24" width="250" height="52" rx="8" fill="var(--slateb)" stroke="var(--slate)"/>
+      <text x="145" y="45" fill="var(--slate)" font-weight="700">m = K · all match</text><text x="145" y="63" fill="var(--slate)" font-size="11">GLM already reproduces Fable → skip</text>
+      <rect x="285" y="24" width="250" height="52" rx="8" fill="var(--pivotb)" stroke="var(--pivot)"/>
+      <text x="410" y="45" fill="var(--pivot)" font-weight="700">0 &lt; m &lt; K · mixed = pivot</text><text x="410" y="63" fill="var(--pivot)" font-size="11">GLM is close but inconsistent → train A</text>
+      <rect x="550" y="24" width="250" height="52" rx="8" fill="#fbe9e6" stroke="var(--bad)"/>
+      <text x="675" y="45" fill="var(--bad)" font-weight="700">m = 0 · all fail</text><text x="675" y="63" fill="var(--bad)" font-size="11">beyond GLM alone → endpoint B (§4)</text>
+    </g>
+  </svg>
+  <figcaption><b>Figure 3.</b> Three regimes per turn. PivotRL discards zero-variance turns on <em>both</em> ends — all-match (nothing to learn) and all-fail (no success to learn from) — and trains only the mixed pivots. The all-fail tail is what §4 rescues.</figcaption>
+  </figure>
+
+  <p>
+    At a pivot, the K sampled actions carry both matches and misses, so a group-relative update has signal. Optimize a GRPO-style
+    objective <b>per pivot state</b>, with advantages normalized within the K samples (<span class="mono">δ</span> a small floor;
+    <span class="mono">ε</span> the clip width; <span class="mono">π<sub>0</sub></span> the frozen reference; <span class="mono">β</span> the KL weight):
+  </p>
+  <div class="eq">A<sub>i</sub> = ( r<sub>i</sub> − mean<sub>j</sub> r<sub>j</sub> ) / ( std<sub>j</sub> r<sub>j</sub> + δ )&nbsp;&nbsp;<span class="c"># group-normalized advantage over the K samples at s</span><br>
+  J(θ) = 𝔼<sub>s∼pivots</sub> 𝔼<sub>{a<sub>i</sub>}∼π<sub>θ<sub>old</sub></sub></sub> [ (1/K) Σ<sub>i</sub> min( w<sub>i</sub>A<sub>i</sub>, clip(w<sub>i</sub>,1±ε)A<sub>i</sub> ) − β·KL(π<sub>θ</sub>‖π<sub>0</sub>) ],&nbsp; w<sub>i</sub>=π<sub>θ</sub>(a<sub>i</sub>|s)/π<sub>θ<sub>old</sub></sub>(a<sub>i</sub>|s)</div>
+
+  <figure>
+  <svg viewBox="0 0 820 300" role="img" aria-label="PivotRL at a pivot: GLM samples K actions, verifier scores functional match to Fable, group-normalized advantage updates GLM">
+    <defs><marker id="a3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8a8f98"/></marker></defs>
+    <text x="24" y="32" font-size="12" font-weight="700" fill="var(--fable)">Fable reference trajectory · per-turn units (s, a*)</text>
+    <line x1="40" y1="58" x2="700" y2="58" stroke="var(--fable)" stroke-width="2"/>
+    <g fill="#d9b878">
+      <circle cx="80" cy="58" r="7"/><circle cx="140" cy="58" r="7"/><circle cx="260" cy="58" r="7"/><circle cx="320" cy="58" r="7"/><circle cx="440" cy="58" r="7"/><circle cx="560" cy="58" r="7"/><circle cx="620" cy="58" r="7"/><circle cx="680" cy="58" r="7"/>
+    </g>
+    <g fill="var(--pivot)"><circle cx="200" cy="58" r="9"/><circle cx="380" cy="58" r="9"/><circle cx="500" cy="58" r="9"/></g>
+    <text x="360" y="40" font-size="10.5" fill="var(--pivot)" text-anchor="middle" font-weight="600">pivots (mixed turns)</text>
+    <text x="86" y="82" font-size="10.5" fill="var(--muted)">non-pivot turns skipped</text>
+    <line x1="380" y1="67" x2="360" y2="112" stroke="var(--muted)" stroke-dasharray="3 3"/>
+    <line x1="380" y1="67" x2="470" y2="112" stroke="var(--muted)" stroke-dasharray="3 3"/>
+    <rect x="150" y="112" width="540" height="176" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+    <text x="170" y="136" font-size="12" fill="var(--ink)">at a pivot: state <tspan class="mono" font-weight="700">s</tspan>, Fable action <tspan class="mono" font-weight="700" fill="var(--fable)">a*(s)</tspan></text>
+    <text x="170" y="162" font-size="11.5" fill="var(--glm)" font-weight="700">GLM samples K actions from s</text>
+    <g font-size="11" text-anchor="middle">
+      <rect x="170" y="172" width="86" height="24" rx="6" fill="var(--glmb)" stroke="#a9d8ce"/><text x="213" y="188" fill="var(--glm)">a₁</text>
+      <rect x="170" y="202" width="86" height="24" rx="6" fill="var(--glmb)" stroke="#a9d8ce"/><text x="213" y="218" fill="var(--glm)">a₂</text>
+      <rect x="170" y="232" width="86" height="24" rx="6" fill="var(--glmb)" stroke="#a9d8ce"/><text x="213" y="248" fill="var(--glm)">a₃ … a_K</text>
+    </g>
+    <g fill="none" stroke="#8a8f98" stroke-width="1.3" marker-end="url(#a3)">
+      <path d="M256,184 L300,196"/><path d="M256,214 L300,214"/><path d="M256,244 L300,232"/>
+    </g>
+    <rect x="302" y="170" width="150" height="90" rx="8" fill="#fff" stroke="var(--muted)"/>
+    <text x="377" y="192" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">verifier M(s)</text>
+    <text x="377" y="209" font-size="10.5" fill="var(--muted)" text-anchor="middle">functional match to a*(s)?</text>
+    <g font-size="14" text-anchor="middle"><text x="345" y="242" fill="var(--ok)">✓</text><text x="377" y="242" fill="var(--bad)">✗</text><text x="409" y="242" fill="var(--ok)">✓</text></g>
+    <line x1="452" y1="214" x2="494" y2="214" stroke="#8a8f98" stroke-width="1.3" marker-end="url(#a3)"/>
+    <rect x="496" y="176" width="176" height="78" rx="8" fill="#fff" stroke="var(--glm)"/>
+    <text x="584" y="205" font-size="11.5" font-weight="700" fill="var(--glm)" text-anchor="middle">group-normalized advantage</text>
+    <text x="584" y="223" font-size="11.5" font-weight="700" fill="var(--glm)" text-anchor="middle">→ update endpoint A (GLM)</text>
+  </svg>
+  <figcaption><b>Figure 4.</b> Endpoint A. At a pivot, GLM samples K actions from the same prefix; the verifier scores each by functional match to Fable's action; the group-normalized advantage updates GLM. Short rollouts anchored at decision points replace whole-trajectory rollout — PivotRL reports parity with end-to-end RL at ≈4× fewer rollout turns.</figcaption>
+  </figure>
+
+  <!-- ===================== ENDPOINT B ===================== -->
+  <h2 id="escalate"><span class="n">4</span>Endpoint B: GLM + ToolOrchestra</h2>
+  <p>
+    The all-fail turns are beyond GLM alone. Endpoint B keeps GLM as the controller but lets it call a
+    <span class="chip c-tool">frontier model as a tool</span> (the ToolOrchestra mechanism: reason → call a tool → observe). Crucially,
+    B is trained <b>over all turns, not just the hard tail</b> — that is what teaches it restraint. At each turn it chooses to answer
+    directly or to escalate, under a cost-aware reward: hard-gate on the functional match, then subtract cost.
+  </p>
+  <div class="eq">R(turn) = 𝟙[ match ] · ( P<sub>out</sub> − P<sub>$</sub>·$(turn) − P<sub>lat</sub>·latency(turn) )&nbsp;&nbsp;<span class="c"># outcome-gated, cost-penalized; P = preference weights</span></div>
+  <p>
+    On an easy or pivot turn, answering directly already matches at low cost, so a frontier call is strictly dominated (same match,
+    higher cost) — the policy learns not to escalate. On an all-fail turn, only escalation reaches a match, so the frontier call earns
+    its cost. The learned policy therefore spends a frontier call exactly on the hard tail.
+  </p>
+
+  <figure>
+  <svg viewBox="0 0 820 300" role="img" aria-label="Endpoint B orchestrator: per-turn choice to answer or call a frontier tool under a cost-aware reward, trained over all turns">
+    <defs><marker id="a5" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8a8f98"/></marker></defs>
+    <!-- per-turn choice -->
+    <circle cx="60" cy="96" r="9" fill="#9aa3ad"/><text x="60" y="74" font-size="11" fill="var(--muted)" text-anchor="middle" font-weight="700">any turn</text>
+    <line x1="72" y1="96" x2="108" y2="96" stroke="#8a8f98" stroke-width="1.3" marker-end="url(#a5)"/>
+    <rect x="110" y="72" width="128" height="48" rx="8" fill="var(--toolb)" stroke="#c9b6e6"/>
+    <text x="174" y="92" font-size="12" font-weight="700" fill="var(--tool)" text-anchor="middle">orchestrator</text>
+    <text x="174" y="108" font-size="10.5" fill="var(--muted)" text-anchor="middle">endpoint B · GLM</text>
+    <path d="M238,84 L286,60" fill="none" stroke="var(--glm)" stroke-width="1.5" marker-end="url(#a5)"/>
+    <path d="M238,108 L286,132" fill="none" stroke="var(--tool)" stroke-width="1.5" marker-end="url(#a5)"/>
+    <rect x="288" y="40" width="176" height="40" rx="8" fill="var(--glmb)" stroke="#a9d8ce"/>
+    <text x="376" y="58" font-size="11.5" font-weight="700" fill="var(--glm)" text-anchor="middle">answer directly</text>
+    <text x="376" y="73" font-size="10" fill="var(--muted)" text-anchor="middle">cheap · matches on easy/pivot turns</text>
+    <rect x="288" y="112" width="176" height="40" rx="8" fill="var(--toolb)" stroke="#c9b6e6"/>
+    <text x="376" y="130" font-size="11.5" font-weight="700" fill="var(--tool)" text-anchor="middle">call frontier model (tool)</text>
+    <text x="376" y="145" font-size="10" fill="var(--muted)" text-anchor="middle">costly · reaches a match on hard turns</text>
+    <line x1="464" y1="96" x2="506" y2="96" stroke="#8a8f98" stroke-width="1.3" marker-end="url(#a5)"/>
+    <rect x="508" y="70" width="180" height="52" rx="8" fill="#fff" stroke="var(--slate)"/>
+    <text x="598" y="90" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">cost-aware reward</text>
+    <text x="598" y="107" font-size="10.5" fill="var(--muted)" text-anchor="middle">match-gated, cost-penalized</text>
+    <!-- learned policy strip -->
+    <text x="24" y="196" font-size="12" font-weight="700" fill="var(--ink)">learned policy across turns (trained on all of them)</text>
+    <g font-size="11" text-anchor="middle">
+      <rect x="40" y="212" width="220" height="60" rx="8" fill="var(--slateb)" stroke="var(--slate)"/>
+      <text x="150" y="234" fill="var(--slate)" font-weight="700">easy / pivot turns</text><text x="150" y="252" fill="var(--glm)">answer directly (GLM)</text><text x="150" y="266" font-size="10" fill="var(--muted)">no frontier call</text>
+      <rect x="300" y="212" width="220" height="60" rx="8" fill="#fbe9e6" stroke="var(--bad)"/>
+      <text x="410" y="234" fill="var(--bad)" font-weight="700">hard tail (all-fail turns)</text><text x="410" y="252" fill="var(--tool)">escalate → frontier tool</text><text x="410" y="266" font-size="10" fill="var(--muted)">spend only here</text>
+      <rect x="560" y="212" width="236" height="60" rx="8" fill="#fff" stroke="var(--tool)"/>
+      <text x="678" y="238" fill="var(--tool)" font-weight="700">endpoint B: GLM + ToolOrchestra</text><text x="678" y="256" font-size="10.5" fill="var(--muted)">recovers value at selective cost</text>
+    </g>
+  </svg>
+  <figcaption><b>Figure 5.</b> Endpoint B is an orchestrator trained across every turn with ToolOrchestra's cost-aware reward. Because answering directly is cheaper and already matches on the easy and pivot turns, the cost penalty drives the policy to escalate to a frontier-model tool call only on the all-fail hard tail — the turns endpoint A cannot reach.</figcaption>
+  </figure>
+
+  <!-- ===================== PIPELINE ===================== -->
+  <h2 id="pipeline"><span class="n">5</span>Full pipeline</h2>
+  <p>
+    End to end: collected Fable trajectories → per-turn units → per-turn GLM sampling and functional match against Fable → the two
+    training tracks (endpoint A on pivots via PivotRL; endpoint B over all turns via ToolOrchestra). Both trained endpoints drop into
+    the same <code>--mutator-endpoint</code> slot and are re-measured by the §1 baseline, closing the loop.
+  </p>
+  <figure>
+  <svg viewBox="0 0 820 250" role="img" aria-label="Full pipeline from Fable trajectories to two trained endpoints, re-measured by the baseline">
+    <defs><marker id="a6" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L8,4.5 L0,9 z" fill="#8a8f98"/></marker></defs>
+    <g font-size="11.5" text-anchor="middle">
+      <rect x="16" y="58" width="118" height="52" rx="8" fill="var(--fableb)" stroke="#e6cfa0"/><text x="75" y="80" fill="var(--fable)" font-weight="700">Fable</text><text x="75" y="96" fill="var(--fable)">trajectories</text>
+      <rect x="160" y="58" width="112" height="52" rx="8" fill="#fff" stroke="var(--line)"/><text x="216" y="80" fill="var(--ink)">per-turn units</text><text x="216" y="96" fill="var(--muted)" font-size="10.5">(s, a*)</text>
+      <rect x="298" y="58" width="150" height="52" rx="8" fill="var(--glmb)" stroke="#a9d8ce"/><text x="373" y="80" fill="var(--glm)" font-weight="700">GLM K samples</text><text x="373" y="96" fill="var(--glm)">match vs Fable → m</text>
+    </g>
+    <g fill="none" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a6)">
+      <path d="M134,84 L158,84"/><path d="M272,84 L296,84"/>
+    </g>
+    <!-- two tracks -->
+    <path d="M448,72 L500,44" fill="none" stroke="var(--pivot)" stroke-width="1.4" marker-end="url(#a6)"/>
+    <path d="M448,96 L500,132" fill="none" stroke="var(--tool)" stroke-width="1.4" marker-end="url(#a6)"/>
+    <text x="456" y="44" font-size="9.5" fill="var(--pivot)">pivots</text>
+    <text x="448" y="128" font-size="9.5" fill="var(--tool)">all turns</text>
+    <g font-size="11.5" text-anchor="middle">
+      <rect x="502" y="22" width="186" height="46" rx="8" fill="#fff" stroke="var(--pivot)"/><text x="595" y="41" fill="var(--pivot)" font-weight="700">PivotRL on pivots</text><text x="595" y="57" fill="var(--muted)" font-size="10.5">→ endpoint A: GLM</text>
+      <rect x="502" y="120" width="186" height="46" rx="8" fill="#fff" stroke="var(--tool)"/><text x="595" y="139" fill="var(--tool)" font-weight="700">ToolOrchestra, cost-aware</text><text x="595" y="155" fill="var(--muted)" font-size="10.5">→ endpoint B: GLM+TO</text>
+    </g>
+    <!-- baseline loop -->
+    <rect x="300" y="192" width="220" height="44" rx="8" fill="var(--panel)" stroke="var(--muted)"/>
+    <text x="410" y="211" font-size="11.5" font-weight="700" fill="var(--ink)" text-anchor="middle">re-run §1 baseline on A, B</text>
+    <text x="410" y="227" font-size="10.5" fill="var(--muted)" text-anchor="middle">measure the closed gap</text>
+    <path d="M595,68 L595,182 L522,196" fill="none" stroke="#8a8f98" stroke-width="1.4" marker-end="url(#a6)"/>
+    <path d="M595,166 L595,182" fill="none" stroke="#8a8f98" stroke-width="1.4"/>
+    <path d="M300,214 L75,214 L75,112" fill="none" stroke="#8a8f98" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a6)"/>
+    <text x="92" y="230" font-size="10" fill="var(--muted)">iterate: collect more</text>
+  </svg>
+  <figcaption><b>Figure 6.</b> The full loop. Both endpoints are produced from the same per-turn data — A from the pivots, B from all turns — then re-measured against Fable by the §1 baseline to report the recovered value and the cost saved. New mutator runs on any endpoint yield more reference trajectories for the next round.</figcaption>
+  </figure>
+
+  <!-- ===================== OPEN QUESTIONS ===================== -->
+  <h2 id="open"><span class="n">6</span>Open questions</h2>
+  <p>The load-bearing unknowns; each is a design decision the papers do not settle for this task.</p>
+  <table>
+    <thead><tr><th>Question</th><th>Why it is hard / what to decide</th></tr></thead>
+    <tbody>
+      <tr><td><b>The per-turn verifier <span class="mono">M(s)</span></b></td>
+        <td>PivotRL's functional-equivalence set is defined by domain verifiers (e.g. code / tool-call checks). A mutator turn is free-form reasoning plus a harness edit or an experiment call. Options: a schema/target check on the edit (which file, toward which failure mode), an equivalence rule on the experiment invoked, or an LLM judge scoring "same decision as Fable." The verifier must be low-variance or the reward is noise.</td></tr>
+      <tr><td><b>Detecting pivots under a sparse reward</b></td>
+        <td>PivotRL locates pivots from the variance of <em>continued rollouts to termination</em> — but here the terminal signal is sparse and hundreds of turns away. The doc approximates the pivot signal with the cheaper per-turn functional match <span class="mono">m</span>; other candidates are a short partial rollout or a learned critic. This choice determines what "mixed, low mean" actually measures.</td></tr>
+      <tr><td><b>Off-policy shift (Fable → GLM)</b></td>
+        <td>PivotRL's reference and policy share model lineage; here the reference (Fable) is a different, stronger model with a different tool-use and formatting style. Functional equivalence may absorb this, or a GLM-generated reference (rejection-sampled to Fable's per-turn outcomes) may be needed to keep pivots on-policy for GLM.</td></tr>
+      <tr><td><b>Escalation stability</b></td>
+        <td>Set K and the match threshold. ToolOrchestra's cost-aware reward was validated with a clean task-level correctness signal; here its outcome term is a noisier per-turn match, which raises the risk of reward-hacking the verifier. B must also see enough easy turns to learn restraint, not only the hard tail.</td></tr>
+    </tbody>
+  </table>
+
+  <p class="small" style="margin-top:1.4em">
+    Scope note on TTT-Discover (2601.16175): it performs test-time RL on a <em>single</em> problem with a <em>single-timestep</em> MDP and
+    a <em>continuous</em> reward, and names sparse/binary-reward long-horizon settings as future work. It is cited as the reason
+    trajectory-level test-time RL does not apply to the mutator episode, not as a component of the recipe. The turn-level decomposition
+    (PivotRL) is what makes the problem tractable.
+  </p>
+
+  <!-- ===================== REFS ===================== -->
+  <h2 id="refs">References</h2>
+  <ol class="small">
+    <li>ToolOrchestra: Elevating Intelligence via Efficient Model and Tool Orchestration. arXiv:2511.21689. RL-trained 8B orchestrator; outcome-gated, cost/latency- and preference-aware reward; frontier models as tools, trained end-to-end across turns.</li>
+    <li>Learning to Discover at Test Time (TTT-Discover). arXiv:2601.16175. Test-time RL on a single problem; single-timestep MDP; continuous rewards; sparse/binary long-horizon named as future work.</li>
+    <li>PivotRL: High Accuracy Agentic Post-Training at Low Compute Cost. arXiv:2603.21383. Turn-level RL on existing trajectories; pivots = intermediate turns with high outcome variance and low mean; functional-equivalence reward; GRPO-style per-pivot objective; ≈4× fewer rollout turns than end-to-end RL at parity on coding.</li>
+  </ol>
+  <p class="small">Trajectory statistics (turns, tool calls, cost, per-task tokens, val ≈ 0.90) are from the reference run <span class="mono">crossover_run_58</span>. Reward and objective forms follow the cited papers. The Fable-as-reference recipe, the three-regime split, and the ToolOrchestra escalation combined with PivotRL are design intent, not established by any single paper (§6).</p>
+
+  <div class="foot">Design doc · draft. Endpoint mechanism and trajectory statistics are from the current system; paper mechanisms are verified against the cited arXiv sources.</div>
+</main>
+</div>
+</body>
+</html>

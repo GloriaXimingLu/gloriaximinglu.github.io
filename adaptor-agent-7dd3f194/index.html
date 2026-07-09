@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>The Adaptor Agent — auto-retargeting the harness optimizer to LabBench2</title>
+<style>
+  :root{
+    --bg:#fbfaf7; --fg:#1f2328; --muted:#5b636d; --line:#e6e2d8;
+    --accent:#8a5a2b; --accent2:#2f6f5e; --code-bg:#f4f1ea; --card:#ffffff;
+    --warn-bg:#fbf3e6; --warn-line:#e0b978; --key-bg:#eef5f2; --key-line:#8fc2b2;
+    --note-bg:#eef2f7; --note-line:#9db6d1;
+    --agnostic:#2f6f5e; --specific:#b4532a;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14161a; --fg:#e6e6e3; --muted:#9aa3ad; --line:#2a2f36;
+      --accent:#d59a5f; --accent2:#77c3ad; --code-bg:#1c2026; --card:#1a1d22;
+      --warn-bg:#2a2115; --warn-line:#7a5c2c; --key-bg:#16241f; --key-line:#37705e;
+      --note-bg:#161d27; --note-line:#3b567a;
+      --agnostic:#77c3ad; --specific:#e08a5c;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:16px/1.62 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{display:flex; max-width:1180px; margin:0 auto; gap:36px; padding:0 24px}
+  nav{
+    position:sticky; top:0; align-self:flex-start; height:100vh; overflow-y:auto;
+    width:246px; flex:none; padding:30px 8px 40px 0; font-size:13.5px; border-right:1px solid var(--line);
+  }
+  nav h4{margin:0 0 8px; font-size:11px; letter-spacing:.09em; text-transform:uppercase; color:var(--muted)}
+  nav a{display:block; color:var(--muted); text-decoration:none; padding:3px 0 3px 10px; border-left:2px solid transparent}
+  nav a:hover{color:var(--fg)}
+  nav a.sub{padding-left:22px; font-size:12.5px}
+  main{flex:1; min-width:0; padding:34px 0 120px; max-width:820px}
+  h1{font-size:31px; line-height:1.18; margin:.2em 0 .1em; letter-spacing:-.01em}
+  h2{font-size:23px; margin:2.1em 0 .5em; padding-top:.3em; letter-spacing:-.01em; border-top:1px solid var(--line); padding-top:1.1em}
+  h3{font-size:17.5px; margin:1.7em 0 .4em}
+  h4{font-size:14px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:1.4em 0 .3em}
+  p{margin:.7em 0}
+  a{color:var(--accent)}
+  code{background:var(--code-bg); padding:.09em .36em; border-radius:4px; font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace; font-size:.86em}
+  pre{background:var(--code-bg); border:1px solid var(--line); border-radius:9px; padding:15px 17px; overflow-x:auto; font-size:13px; line-height:1.5}
+  pre code{background:none; padding:0}
+  .lead{font-size:18.5px; color:var(--fg); line-height:1.55}
+  .sub{color:var(--muted); font-size:15px}
+  .tag{display:inline-block; font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; padding:2px 9px; border-radius:20px; vertical-align:middle}
+  .tag.ag{color:#fff; background:var(--agnostic)}
+  .tag.sp{color:#fff; background:var(--specific)}
+  .pill{display:inline-block; font-size:12px; padding:1px 8px; border-radius:20px; border:1px solid var(--line); color:var(--muted)}
+  table{border-collapse:collapse; width:100%; margin:1.1em 0; font-size:13.6px}
+  th,td{border:1px solid var(--line); padding:8px 11px; text-align:left; vertical-align:top}
+  th{background:var(--code-bg); font-weight:600}
+  td code{font-size:.85em}
+  .callout{border-radius:9px; padding:13px 17px; margin:1.2em 0; font-size:15px}
+  .callout p{margin:.35em 0}
+  .callout .lbl{font-weight:700; font-size:12px; letter-spacing:.06em; text-transform:uppercase; display:block; margin-bottom:4px}
+  .note{background:var(--note-bg); border:1px solid var(--note-line)}
+  .warn{background:var(--warn-bg); border:1px solid var(--warn-line)}
+  .key{background:var(--key-bg); border:1px solid var(--key-line)}
+  .note .lbl{color:#4a6690} .warn .lbl{color:#9a6a1e} .key .lbl{color:var(--accent2)}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:1.2em 0}
+  @media (max-width:760px){.grid2{grid-template-columns:1fr}}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px}
+  .card h4{margin-top:0}
+  .fig{background:var(--card); border:1px solid var(--line); border-radius:11px; padding:20px; margin:1.4em 0; overflow-x:auto}
+  .fig .cap{color:var(--muted); font-size:13px; margin-top:12px; text-align:center}
+  .diagram{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace; font-size:12.5px; line-height:1.45; white-space:pre; color:var(--fg)}
+  .kv{color:var(--muted); font-size:14px}
+  hr{border:none; border-top:1px solid var(--line); margin:2em 0}
+  .footer{color:var(--muted); font-size:13px; margin-top:60px; border-top:1px solid var(--line); padding-top:18px}
+  .step{display:flex; gap:14px; margin:.6em 0}
+  .step .n{flex:none; width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; margin-top:2px}
+  .step .b{flex:1}
+  .small{font-size:13px; color:var(--muted)}
+  ul,ol{padding-left:22px} li{margin:.28em 0}
+  .anchor{scroll-margin-top:20px}
+  .badge-row{margin:.4em 0 1.4em}
+  em.term{font-style:normal; font-weight:600; color:var(--accent2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <h4>Contents</h4>
+  <a href="#build">1 · What we're building</a>
+  <a href="#seams">2 · The build list (seams)</a>
+  <a href="#taskmd" class="sub">task.md</a>
+  <a href="#strategy" class="sub">Integration strategy</a>
+  <a href="#proxy" class="sub">The cheap grading proxy</a>
+  <a href="#tests" class="sub">Acceptance tests</a>
+  <a href="#operate" class="sub">How it runs</a>
+  <a href="#labbench">3 · LabBench2 essentials</a>
+  <a href="#optimizer">4 · The optimizer, briefly</a>
+  <a href="#risks">5 · Risks &amp; phasing</a>
+  <a href="#appendix">Appendix · map &amp; glossary</a>
+</nav>
+
+<main>
+  <div class="badge-row">
+    <span class="pill">Design doc · draft</span>
+    <span class="pill">Test-Time-Trainer / NanoRollout</span>
+  </div>
+  <h1>The Adaptor Agent</h1>
+  <p class="lead">A Claude Code agent that auto-retargets our harness optimizer onto a new benchmark — here, LabBench2 — so we never hand-port it per task.</p>
+
+  <!-- ================= 1 · WHAT WE'RE BUILDING ================= -->
+  <h2 id="build" class="anchor">1 · What we're building</h2>
+  <p>
+    We have an optimizer — the <em class="term">Mutator</em> — that automatically improves a task agent's <em>harness</em>
+    (prompts, tools, control-loop, skills; the model stays frozen), scored on a held-out accuracy/cost frontier. It's wired to
+    one task today (Harvey, legal). The <strong>Adaptor Agent</strong> ports it to a new one.
+  </p>
+  <p>
+    It is a Claude Code agent that <strong>fills a fixed set of task-specific <a href="#seams">seams</a></strong> — a task adapter, a grader,
+    a cheap grading proxy, data splits, a seed harness, a mutator brief — and then <strong>proves the port against a human-authored
+    test suite</strong> before any expensive optimization run. Concretely, to build it you (a) write the seams below, (b) hand it the
+    <a href="#taskmd">task.md</a> and the read-only <a href="#tests">tests</a>, and (c) let it iterate to green.
+  </p>
+  <div class="callout key">
+    <span class="lbl">The shape of it</span>
+    <p>The Mutator optimizes a harness for a task. The Adaptor makes the Mutator able to optimize <em>a new</em> task — and won't call itself done until a test suite (that it cannot edit) says the new wiring faithfully reproduces the benchmark's own scores.</p>
+  </div>
+  <div class="callout note">
+    <span class="lbl">North star</span>
+    <p>The Adaptor's success is a green suite. The <em>payoff</em> — the human-gated run it unlocks — is a point on the frontier that beats baseline: <strong>push Opus past its 51%-with-tools mark, or match 51% at lower $/case.</strong></p>
+  </div>
+
+  <!-- ================= 2 · SEAMS ================= -->
+  <h2 id="seams" class="anchor">2 · The build list — the seams to fill</h2>
+  <p>
+    Retargeting is: <strong>keep the engine, swap the wiring.</strong> The optimizer already separates a task-agnostic core from
+    per-task plug-ins (Harvey is just one of several conforming adapters). This table <em>is</em> the build list — the
+    <span class="tag ag">reuse</span> rows are free; the <span class="tag sp">build</span> rows are the Adaptor's deliverables.
+  </p>
+  <table>
+    <thead><tr><th>Piece</th><th></th><th>What it is today (Harvey)</th><th>For LabBench2</th></tr></thead>
+    <tbody>
+      <tr><td>Search / selection / frontier</td><td><span class="tag ag">reuse</span></td><td><code>simpletes_search.py</code> — scheduler over "nodes with scores"</td><td>unchanged</td></tr>
+      <tr><td>Lineage / stats / best-by-val / patience</td><td><span class="tag ag">reuse</span></td><td><code>history.py</code></td><td>unchanged</td></tr>
+      <tr><td>Budget ledger + val-isolation</td><td><span class="tag ag">reuse</span></td><td><code>broker.py</code> (charge/reserve/reconcile; 403/402)</td><td>re-price per token, else unchanged</td></tr>
+      <tr><td>Rollout transport</td><td><span class="tag ag">reuse</span></td><td><code>RolloutClient</code> → <code>nro serve</code></td><td>unchanged</td></tr>
+      <tr><td>Adapter contract</td><td><span class="tag ag">reuse</span></td><td><code>TaskAdapter</code> ABC (7 methods) in <code>runner.py</code></td><td>implement it (below)</td></tr>
+      <tr><td><strong>Rollout execution</strong></td><td><span class="tag sp">build</span></td><td><code>harvey/env.py</code> shells to <code>harness.run</code></td><td>wrap LabBench2's <code>evals.run_evals</code> / <code>AgentRunner</code></td></tr>
+      <tr><td><strong>Gold grader</strong></td><td><span class="tag sp">build</span></td><td>legal-rubric judge</td><td>wrap LabBench2 <code>HybridEvaluator</code> (validators + Sonnet)</td></tr>
+      <tr><td><strong>Cheap grading proxy</strong></td><td><span class="tag sp">build</span></td><td>ensemble judge (gpt-5-mini+gpt-5→Sonnet), ~$0.10/task, validated vs gold</td><td>find a cheap judge that matches Sonnet on the LLM-judged tags — <a href="#proxy">§below</a></td></tr>
+      <tr><td><strong>Editable harness surface</strong></td><td><span class="tag sp">build</span></td><td>4 files: prompt/tools/loop/skills</td><td>a harness-spec dir (<a href="#strategy">§below</a>)</td></tr>
+      <tr><td><strong>Data &amp; splits + stats</strong></td><td><span class="tag sp">build</span></td><td><code>mutator_set_200.txt</code> + <code>driver_set.txt</code> (198/29) + per-example stats</td><td>train/dev/val from the 2,540 cases + recomputed stats</td></tr>
+      <tr><td><strong>Mutator brief &amp; levers</strong></td><td><span class="tag sp">build</span></td><td>legal <code>CLAUDE.*.md</code> manuals</td><td>biology levers (<a href="#labbench">§3</a>)</td></tr>
+    </tbody>
+  </table>
+  <p class="small">The reusable contract is the <code>TaskAdapter</code> ABC: <code>prepare_task · create_environment · build_agent · run_agent · evaluate · build_reward_payload · build_exit_status</code>, plus a <code>RunnerSpec</code> in <code>core/runners.py</code> (registration is an allowed extension seam, not an engine edit).</p>
+
+  <h3 id="taskmd" class="anchor">The Adaptor's task.md</h3>
+  <p>The brief you hand the agent. Concrete and testable:</p>
+  <pre><code># TASK — Retarget the Mutator optimizer to LabBench2
+
+## Goal
+Make the existing Mutator able to optimize a LabBench2 agent harness on an
+accuracy/cost frontier — WITHOUT touching the task-agnostic core (search,
+history, broker ledger, transport, val-isolation). Fill SEAMS; prove them.
+
+## You are NOT the biology agent (never answer questions) and NOT the Mutator
+(never tune a harness for score). You build the RAILS and PROVE they are correct.
+
+## Ground truth: LabBench2's own scores. Wrap its code (answer extraction,
+validators, judge); never reimplement or proxy it without validating the proxy.
+
+## Step 0 (FIRST): probe LabBench2's AgentRunner — does it accept, without a
+fork, (a) a custom system prompt, (b) extra local tools, (c) per-tag prompt
+routing, (d) tool/effort config? If (b)/(c) need a change, add a clean seam in
+OUR fork. Certified by the edit-propagation test.
+
+## Deliverables (adapters/labbench2/ + orchestrator/labbench2/)
+1. adapter.py / env.py / entrypoints.py — TaskAdapter: run ONE eval case
+   end-to-end -> deliverable + raw output.
+2. grader_gold.py — wrap HybridEvaluator (validators + Sonnet judge) + a
+   refusal classifier; standard-shape output. THE truth.
+3. grader_proxy.py — a CHEAP judge for high-volume train/dev grading, plus the
+   harness that validates it against gold (agreement/recall on a labeled set).
+4. seed_workspace/ — harness-spec dir + biology CLAUDE.<objective>.md manuals.
+5. data/ — split builder: rep-100 -> train+dev; VAL = fresh disjoint same-strat
+   draw from the other 2,440 (val has no prior baseline; a test establishes it).
+   Frozen id lists + per-example stats (bare_acc, variance, tokens, est_$).
+6. broker wiring — rollout + grade behind the broker; cost = model tokens +
+   server-side tool charges (per-call/container), NOT tokens alone.
+7. RUNBOOK.md.
+
+## Hard constraints
+- Don't touch the core or the acceptance tests / thresholds.
+- Val ids unreachable from the broker.
+- ALL rollouts route through the broker (its cap + 402 protect you); your own
+  spend cap is $CAP_ADAPTOR (a fixed number a human sets).
+- Every score routes through gold, or a proxy VALIDATED against gold.
+
+## Done = all acceptance tests pass. Then STOP and hand off — do NOT launch a
+full optimization run (that's the Mutator's job, human-gated).
+</code></pre>
+
+  <h3 id="strategy" class="anchor">Integration strategy — the one real decision</h3>
+  <p>LabBench2 has its <em>own</em> runner (<code>pydantic_ai</code> + server-side Anthropic tools), unlike Harvey's editable file-workspace. Two ways to bridge, and the recommended blend:</p>
+  <div class="grid2">
+    <div class="card"><h4>A · Wrap its runner</h4><p class="small"><strong>+</strong> faithful grading for free. <strong>−</strong> thin edit surface (config + prompt only).</p></div>
+    <div class="card"><h4>B · Reimplement as a workspace</h4><p class="small"><strong>+</strong> rich edit surface. <strong>−</strong> scoring drift; duplicates their runner — the thing grade-parity exists to catch.</p></div>
+  </div>
+  <div class="callout key">
+    <span class="lbl">Recommendation — hybrid</span>
+    <p>Wrap the runner + grader (A) for fidelity, but expose a <strong>harness-spec dir</strong> as the Mutator's edit surface, compiled into an <code>AgentRunnerConfig</code> + prompt at rollout time:</p>
+    <pre style="margin:.6em 0 0"><code>seed_workspace/harness/
+  system_prompt.md    # refusal policy, answer format
+  config.yaml         # tools on/off, effort, per-mode policy
+  tools.py            # custom domain tools (Tm, PCR, sequence utils)
+  categories/&lt;tag&gt;.md  # per-tag prompt overrides</code></pre>
+  </div>
+  <div class="callout warn">
+    <span class="lbl">Honest tradeoff</span>
+    <p>Wrapping their runner costs the Mutator two Harvey strengths: <strong>no control-loop lever</strong> (<code>agent_loop.py</code>, its highest-leverage edit on Harvey) and <strong>no dense signal</strong> (LabBench2 is binary per case, so no criteria-pass-rate gradient). Why it's still fine: the <em>strongest measured lever</em> — tools on/off, +24 pts — is a config flag, and refusal mitigation is a prompt edit. If those plateau, enrich the surface by adding a tool/prompt seam to <em>our</em> fork (we own it) rather than forking to option B.</p>
+  </div>
+
+  <h3 id="proxy" class="anchor">The cheap grading proxy — a first-class deliverable</h3>
+  <p>
+    The Mutator grades <em>hundreds</em> of train/dev rollouts per run, so the grader's per-call cost matters as much as the agent's.
+    On Harvey we don't grade with the expensive gold judge everywhere — we built a <strong>cheap ensemble proxy</strong>
+    (gpt-5-mini + gpt-5, escalating only disagreements to Sonnet, ~$0.10/task) and <em>validated</em> it against the per-criterion Sonnet gold
+    (FAIL-recall ≈ 0.81, false-pass ≈ 0.16%). The Adaptor must produce the LabBench2 analogue.
+  </p>
+  <div class="grid2">
+    <div class="card">
+      <h4>What's already cheap</h4>
+      <p class="small">The <code>seqqa2</code> / <code>cloning</code> tags grade with <em>deterministic validators</em> (real code — Tm, PCR, restriction digests). Free and exact. Leave them as gold; no proxy needed.</p>
+    </div>
+    <div class="card">
+      <h4>What's expensive</h4>
+      <p class="small">The other tags (<code>litqa3, dbqa2, patentqa, suppqa2, trialqa, sourcequality, figqa, tableqa</code>) grade with a <strong>Sonnet</strong> LLM judge. That's the cost the proxy attacks.</p>
+    </div>
+  </div>
+  <p>
+    So the proxy job is narrow and concrete: <strong>find a cheaper judge</strong> (Haiku 4.5, or a gpt-5-mini ensemble) that reproduces
+    Sonnet's <code>correct/incorrect/unsure</code> verdicts within a pinned tolerance on those tags, on a labeled parity set. Then grade
+    high-volume train/dev with the proxy, reserve gold Sonnet for val (small, so affordable) and periodic re-checks. This keeps the
+    Mutator's signal cheap without letting it drift from truth — and it's gated by a test (T3 below).
+  </p>
+
+  <h3 id="tests" class="anchor">Acceptance tests — what the deliverable must pass</h3>
+  <p>
+    Tiered cheap→expensive; each tier presumes the ones below. <strong>Human-authored, thresholds pinned before the Adaptor starts, and
+    read-only to it</strong> — otherwise its reward is circular (the same "don't grade your own homework" rule the Mutator lives by).
+  </p>
+  <table>
+    <thead><tr><th>#</th><th>Test</th><th>Proves</th><th>Pass criterion</th></tr></thead>
+    <tbody>
+      <tr><td><strong>T0</strong></td><td>Env &amp; load</td><td>repo installs; dataset + snapshot load; a case parses</td><td>one case per tag loads; data access confirmed</td></tr>
+      <tr><td><strong>T1</strong></td><td>Single-rollout smoke</td><td>adapter runs one case end-to-end through <code>nro serve</code></td><td>non-empty answer + usage, one per mode (text tags; img/pdf deferred)</td></tr>
+      <tr><td><strong>T2</strong></td><td><strong>Gold grade parity</strong></td><td>our gold grader reproduces LabBench2's <em>own</em> scores (no drift); refusal classifier matches</td><td>validators exact; judge within pinned tol vs committed <code>score.json</code>; refusal ≈ 46/100</td></tr>
+      <tr><td><strong>T3</strong></td><td><strong>Proxy parity</strong></td><td>the cheap judge agrees with gold well enough to grade train/dev</td><td>agreement / FAIL-recall / false-pass clear pinned bars on a labeled set; else fall back to gold</td></tr>
+      <tr><td><strong>T4</strong></td><td>Edit propagation</td><td>editing the harness-spec provably changes the rollout, still graded natively</td><td>a controlled edit yields a different, correctly-graded rollout; a custom tool is actually invoked</td></tr>
+      <tr><td><strong>T5</strong></td><td><strong>Baseline (iter0)</strong></td><td>seed on val <em>establishes</em> the CI-quantified anchor every delta is measured against</td><td>val bootstrap-CI stored; no-tools seed lands in the expected refusal-heavy band</td></tr>
+      <tr><td><strong>T6</strong></td><td>Val isolation</td><td>val ids unreachable from the broker</td><td>val id → <code>403</code>; train∩val = ∅ asserted</td></tr>
+      <tr><td><strong>T7</strong></td><td>Cost metering</td><td>broker meters <em>total</em> $ = tokens + server-side tool charges; cap aborts</td><td>total $ within tol of usage; over-cap → <code>402</code></td></tr>
+      <tr><td><strong>T8</strong></td><td><strong>One improving iteration</strong></td><td>proof of life: plumbing + measurement + selection work together (NOT optimizer quality)</td><td>from a tools-off, refusal-heavy seed, one iter lifts val past the T5 CI; best-by-val selects it</td></tr>
+      <tr><td><strong>T9</strong></td><td>Determinism / replay</td><td>frozen splits + seed reproduce byte-identically</td><td>re-running the split builder is byte-identical</td></tr>
+    </tbody>
+  </table>
+  <div class="callout warn">
+    <span class="lbl">Statistical power — shapes T5 &amp; T8</span>
+    <p>LabBench2 is <strong>binary per case</strong> and the agent is a stochastic Opus with live tools; on ~30 val cases one flip is ~3 pts. So "≈51%" / "not worse" mean nothing until quantified: T5 computes a bootstrap CI and sizes val so the detectable effect is below the wins we expect (tools ≈ +24 is easy; a prompt tweak may need more val or repeated rollouts). T8 must clear the T5 CI half-width, not merely "look higher."</p>
+  </div>
+  <div class="callout key">
+    <span class="lbl">T2 · T3 · T5 are the heart</span>
+    <p><strong>T2</strong> = the optimizer chases LabBench2's real number. <strong>T3</strong> = it can chase it <em>cheaply</em> without drifting. <strong>T5</strong> = iter0 is a real, CI-quantified anchor. If T5's band is off while T2/T3 pass, that's world-drift (model/web/API), not a bug — re-anchor with human sign-off, never silently.</p>
+  </div>
+
+  <h3 id="operate" class="anchor">How the Adaptor runs</h3>
+  <div class="fig">
+<div class="diagram">probe runner (Step 0) ─▶ scaffold seams ─▶ run T0..T9
+        ▲                                        │
+        └──── fix the failing tier ◀── read it ◀─┘   (cheapest tier first)
+                              │
+                              ▼
+              hand off to human ── do NOT launch a full run
+</div>
+    <div class="cap">Mechanical tiers (T0, T2, T3, T6, T9) hold before it spends on Opus rollouts (T1, T4, T5, T7, T8) — all routed through the capped broker.</div>
+  </div>
+  <p class="small"><strong>Guardrails:</strong> it may not edit the engine or the tests; val stays unreachable; rollouts route through the broker so the <code>402</code> cap protects it; and green = <em>stop</em> (the full run is a separate, human-gated step).</p>
+
+  <!-- ================= 3 · LABBENCH2 ================= -->
+  <h2 id="labbench" class="anchor">3 · LabBench2 essentials</h2>
+  <p>
+    Open-response biology-research QA (<a href="https://arxiv.org/abs/2604.09554">arXiv 2604.09554</a>; our fork <code>bcui-ttt-group/labbench2-baseline-evals</code>).
+    <strong>2,540 eval cases</strong> = <code>(tag, mode, id)</code> over 19 tag/mode combos. Modes: <code>file</code> (attach) / <code>inject</code> (text in prompt) / <code>retrieve</code>.
+    Graded by deterministic validators (<code>seqqa2</code>, <code>cloning</code>) + an LLM judge (default <code>anthropic:claude-sonnet-4-5</code>) via a <code>&lt;answer&gt;</code> regex.
+    Agent = <code>pydantic_ai</code>, spec <code>native:anthropic:claude-opus-4-8@tools</code>; tools are server-side (web_search / code_execution / web_fetch); effort low/med/high.
+  </p>
+  <div class="grid2">
+    <div class="card"><h4>Tools = the big lever</h4><p class="small">On rep-100, tools took Opus 4.8 <strong>27% → 51%</strong> (+24) at <strong>3.6× cost</strong> ($0.30→$1.10/case). An accuracy/cost frontier — the Mutator's <code>crossover</code> objective.</p></div>
+    <div class="card"><h4>Over-refusal = free points</h4><p class="small">Opus 4.8 no-tools scores low mostly by <em>refusing</em>: 46/100 cases. Behavior, not capability — a prompt-level lever.</p></div>
+  </div>
+  <p><strong>The levers</strong> (→ the biology <code>CLAUDE.*.md</code> manuals):</p>
+  <ol>
+    <li><strong>Tool enablement &amp; policy</strong> — which server-side tools, and when (the +24 lever).</li>
+    <li><strong>Refusal mitigation</strong> — attempt + verify with tools instead of declining.</li>
+    <li><strong>Custom domain tools</strong> — real primitives (Tm, PCR, sequence utils) as agent tools. <em>Ban the validator functions themselves — that's leakage.</em></li>
+    <li><strong>Answer formatting</strong> — emit the exact <code>&lt;answer&gt;</code> shape the validators expect (much of <code>seqqa2</code>/<code>cloning</code> loss is format, not science).</li>
+    <li><strong>Per-tag prompts, effort, cost</strong> — route by tag; trade tokens for depth; note cost has <em>two</em> parts (tokens + per-call tool charges).</li>
+  </ol>
+  <p class="small"><strong>The <code>AgentRunner</code> contract to wrap:</strong> <code>upload_files · execute(question, file_refs)→AgentResponse · extract_answer · cleanup</code>; agent spec <code>provider:model@tools,effort</code>.</p>
+
+  <!-- ================= 4 · OPTIMIZER ================= -->
+  <h2 id="optimizer" class="anchor">4 · The optimizer, briefly (for reference)</h2>
+  <p>Enough to understand the seams — the Mutator is documented in full under <code>adapters/mutator/</code>.</p>
+  <div class="fig">
+<div class="diagram">  OUTER: the Mutator (a research agent)
+    reads failures ─▶ edits the HARNESS ─▶ measures on held-out data ─▶ keeps what wins
+                            │ (frozen model runs it)
+  INNER: the task agent ────▼── reads a task ─▶ produces a deliverable ─▶ graded
+</div>
+    <div class="cap">The Mutator never does the task — it only edits the harness and lets a held-out grader arbitrate.</div>
+  </div>
+  <ul>
+    <li><strong>Harness</strong> = the editable prompt/tools/loop/skills the frozen agent runs in.</li>
+    <li><strong>Data</strong> = train + dev (the "mutator's set", it self-splits) and a held-out <strong>val</strong> it never sees; the run's answer is the <em>best-by-val</em> iteration.</li>
+    <li><strong>One grader everywhere</strong> so train/dev signal is comparable to the val verdict; a host-side <strong>broker</strong> meters cost and makes val physically unreachable (403) — no grading your own homework.</li>
+    <li><strong>Objective</strong> = true accuracy (all criteria pass) on an accuracy/<em>cost</em> frontier; cost is ~98% input tokens.</li>
+  </ul>
+
+  <!-- ================= 5 · RISKS ================= -->
+  <h2 id="risks" class="anchor">5 · Risks &amp; phasing</h2>
+  <table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Grading cost.</strong> Gold Sonnet on hundreds of train/dev rollouts is expensive.</td><td>The cheap-proxy seam (T3); validators are already free; gold reserved for val.</td></tr>
+      <tr><td><strong>Grading drift.</strong> A wrong grader or unvalidated proxy optimizes a fiction.</td><td>T2 (gold parity) + T3 (proxy vs gold) + T4 (live path) are release gates.</td></tr>
+      <tr><td><strong>Rollout cost.</strong> Opus + tools is $1–3/case; the suite itself spends.</td><td>Tiny stratified splits; cheap Mutator brain; broker-capped Adaptor spend ($CAP_ADAPTOR). "Before we spend" = before the <em>large</em> run.</td></tr>
+      <tr><td><strong>Cost mis-measurement.</strong> Server-side tools bill per-call, not per token.</td><td>Cost = tokens + tool charges; T7 reconciles <em>total</em> $.</td></tr>
+      <tr><td><strong>Weaker levers.</strong> Wrapping the runner drops the control-loop lever + dense signal.</td><td>Lean on tools / refusal / per-tag prompt; if they plateau, add a seam to our fork.</td></tr>
+      <tr><td><strong>Tool = leakage.</strong> Some <code>src/labbench2</code> funcs are validators, not primitives.</td><td>Whitelist compute primitives; ban validators from the tool surface.</td></tr>
+      <tr><td><strong>Abstention scoring.</strong> Our fork scores "unsure" as 0; public LAB-Bench rewards abstention.</td><td>Confirm the objective before the refusal lever assumes accuracy-only.</td></tr>
+      <tr><td><strong>Multimodal / modes.</strong> img/pdf and file/inject/retrieve hit different paths.</td><td>Stratify by (tag, mode); Phase 1 = text tags; img/pdf is a later phase.</td></tr>
+    </tbody>
+  </table>
+  <h4>Phasing</h4>
+  <ol>
+    <li><strong>Phase 1 — evaluator (text tags).</strong> Adapter + gold + proxy + splits; pass T0–T7 &amp; T9. This alone is a reusable, parity-checked, cheap-to-grade LabBench2 evaluator.</li>
+    <li><strong>Phase 2 — one iteration.</strong> Add the seed harness-spec + brief; pass T8.</li>
+    <li><strong>Phase 3 — human-gated run.</strong> Real multi-iteration optimization on <code>crossover</code>, chasing the <a href="#build">north star</a>; extend to img/pdf.</li>
+  </ol>
+
+  <!-- ================= APPENDIX ================= -->
+  <h2 id="appendix" class="anchor">Appendix · file map &amp; glossary</h2>
+  <div class="grid2">
+    <div class="card">
+      <h4>Ours (reuse / mirror)</h4>
+      <p class="small">
+        <code>adapters/mutator/prompt.py</code> — brief ·
+        <code>…/seed_workspace/</code> — harness + <code>CLAUDE.*.md</code> + <code>.claude/tools/</code> ·
+        <code>…/loop_driver_continuity.py</code>, <code>simpletes_search.py</code> — drivers ·
+        <code>…/broker.py</code> — budget + val-isolation ·
+        <code>…/history.py</code> — lineage / best-by-val ·
+        <code>…/data/</code> — splits + stats ·
+        <code>adapters/harvey/env.py</code>, <code>orchestrator/harvey/{judging,evaluator}</code> — rollout + grade ·
+        <code>runner.py</code> — <code>TaskAdapter</code>.
+      </p>
+    </div>
+    <div class="card">
+      <h4>LabBench2 (wrap)</h4>
+      <p class="small">
+        <code>evals/run_evals.py</code>, <code>evals/runners/{base,anthropic}.py</code> — runner ·
+        <code>evals/evaluators.py</code>, <code>evals/prompts.py</code> — grading ·
+        <code>evals/llm_configs.py</code> — tools + effort ·
+        <code>src/labbench2/{seqqa2,cloning}/</code> — primitives + validators ·
+        <code>experiments/samples/representative_100/</code>, <code>assets/reports/</code> — splits / baselines ·
+        <code>experiments/labbench2_experiment_report.md</code> — truth.
+      </p>
+    </div>
+  </div>
+  <h4>Glossary</h4>
+  <p class="small">
+    <strong>Mutator</strong> — outer-loop agent that edits a task harness. ·
+    <strong>Adaptor</strong> — this agent; ports the Mutator to a new task. ·
+    <strong>Harness</strong> — editable prompt/tools/loop/skills (model frozen). ·
+    <strong>Seam</strong> — a task-specific plug-in in a generic engine. ·
+    <strong>Gold grader</strong> — the benchmark's own scoring (truth). ·
+    <strong>Proxy</strong> — a cheap judge validated against gold, for high-volume grading. ·
+    <strong>best-by-val</strong> — the run keeps the best held-out iteration. ·
+    <strong>eval case</strong> — one <code>(tag, mode, id)</code>.
+  </p>
+
+  <div class="footer">
+    <p>Design doc · draft. File paths are real and current; numbers are from the internal LabBench2 baseline report (2026-07-04) and the mutator codebase. Self-contained page, no external assets.</p>
+  </div>
+</main>
+</div>
+</body>
+</html>
