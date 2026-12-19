@@ -69,29 +69,14 @@
             .paper-archive summary:hover .paper-toggle,
             .paper-archive summary:focus-visible .paper-toggle { background: #edf6ff; }
             .paper-selection ul, .paper-archive ul { padding: 0; list-style: none; margin: 0; }
-            .paper-selection li {
-                display: grid;
-                grid-template-columns: 28% 1fr;
-                column-gap: 1.5rem;
-                padding: .55rem 0;
-                line-height: 1.45;
-            }
-            .paper-selection h3 + ul { padding-bottom: .5rem; }
             .paper-selection ul + h3 { border-top: 1px solid #e2e7eb; padding-top: 1.4rem; }
-            .paper-selection a { font-size: 1.05rem; font-weight: 600; }
-            .paper-selection small { display: block; color: #566270; font-size: .88rem; }
-            .paper-selection small strong { color: #9a4a09; white-space: nowrap; }
-            .paper-selection p { margin: 0; max-width: 78ch; }
             .paper-years { display: flex; flex-wrap: wrap; gap: .6rem 1.3rem; margin: 1rem 0; }
-            .paper-archive li { margin-bottom: 1.25rem; }
+            .paper-selection li, .paper-archive li { margin-bottom: 1.25rem; }
             .paper-archive h3 { display: flex; align-items: baseline; gap: 1rem; }
             .papers-top { font-size: .88rem; font-weight: 400; }
             @media (max-width: 767px) {
                 #publications h2 { font-size: 1.65rem; }
                 #publications h3 { font-size: 1.15rem; }
-                .paper-selection li { display: block; padding: .5rem 0; }
-                .paper-selection p { margin-top: .3rem; }
-                .paper-selection li > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .65rem; }
             }
             @media print {
                 .paper-toggle, .paper-years, .papers-top { display: none; }
@@ -561,80 +546,63 @@
                         <h3>What makes a good training problem?</h3>
                         <ul>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2610.12659" title="MagicBeanStalk: Escaping the RLVR Zero Advantage Trap with Recursive Data Synthesis">MagicBeanStalk</a>
-                                    <small>Preprint · 2026</small>
-                                </div>
-                                <p>We break hard math problems into steps and recombine them into new problems that yield a mix of correct and incorrect attempts.</p>
+                                <a href="https://arxiv.org/abs/2610.12659"><b>MagicBeanStalk:</b> Escaping the RLVR Zero Advantage Trap with Recursive Data Synthesis</a><br>
+                                <strong>Ximing Lu</strong>, Aviral Kumar, Jan Kautz, Yejin Choi, David Acuna<br>
+                                arXiv:2610.12659
                             </li>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2601.22975" title="Golden Goose: A Simple Trick to Synthesize Unlimited RLVR Tasks from Unverifiable Internet Text">Golden Goose</a>
-                                    <small>ICML 2026</small>
-                                </div>
-                                <p>We turn web text into multiple-choice questions by hiding a reasoning step. The original passage gives us the answer key.</p>
+                                <a href="https://arxiv.org/abs/2601.22975"><b>Golden Goose:</b> A Simple Trick to Synthesize Unlimited RLVR Tasks from Unverifiable Internet Text</a><br>
+                                <strong>Ximing Lu</strong>, David Acuna, Jaehun Jung, Jian Hu, Di Zhang, Shizhe Diao, Yunheng Zou, Shaokun Zhang, Brandon Cui, Mingjie Liu, Hyunwoo Kim, Prithviraj Ammanabrolu, Jan Kautz, Yi Dong, Yejin Choi<br>
+                                ICML 2026
                             </li>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2612.24740" title="VisualReasoningGym: Adaptive and Verifiable RLVR Datasets for Compositional Reasoning Across Scientific and Natural Images">VisualReasoningGym</a>
-                                    <small>Preprint · 2026</small>
-                                </div>
-                                <p>We use a model’s success rate to adjust how many facts it must combine to answer a question about an image.</p>
+                                <a href="https://arxiv.org/abs/2612.24740"><b>VisualReasoningGym:</b> Adaptive and Verifiable RLVR Datasets for Compositional Reasoning Across Scientific and Natural Images</a><br>
+                                Ashkan Mirzaei, <strong>Ximing Lu</strong>, Muhammad Khalifa, Aviral Kumar, Karan Sapra, Atefeh Sohrabizadeh, Yejin Choi, Jan Kautz, David Acuna<br>
+                                arXiv:2612.24740
                             </li>
                         </ul>
                         <h3>How can we improve learning and inference?</h3>
                         <ul>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2505.24864" title="ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models">ProRL</a>
-                                    <small>NeurIPS 2025</small>
-                                </div>
-                                <p>After prolonged reinforcement learning, a 1.5B model solved problems it had missed even after many attempts.</p>
+                                <a href="https://arxiv.org/abs/2505.24864"><b>ProRL:</b> Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models</a><br>
+                                Mingjie Liu, Shizhe Diao, <strong>Ximing Lu</strong>, Jian Hu, Xin Dong, Yejin Choi, Jan Kautz, Yi Dong<br>
+                                NeurIPS 2025 <br>
+                                <font color="#FB4485"><b>Featured:</b></font> <a href="https://x.com/_AndrewZhao/status/1929376147957076447" target="_blank">177K views on Twitter/X</a> &middot; <a href="https://x.com/natolambert/status/1929522764353794523" target="_blank">Endorsed by Nathan Lambert (AI2)</a>
                             </li>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2504.04383" title="Retro-Search: Exploring Untaken Paths for Deeper and Efficient Reasoning">Retro-Search</a>
-                                    <small>Preprint · 2025</small>
-                                </div>
-                                <p>We revisit a model’s reasoning to find shorter solutions. Training on these revisions cut reasoning length by 31% for R1-Distill-7B while improving math accuracy.</p>
+                                <a href="https://arxiv.org/abs/2504.04383"><b>Retro-Search:</b> Exploring Untaken Paths for Deeper and Efficient Reasoning</a><br>
+                                <strong>Ximing Lu</strong>, Seungju Han, David Acuna, Hyunwoo Kim, Jaehun Jung, Shrimai Prabhumoye, Niklas Muennighoff, Mostofa Patwary, Mohammad Shoeybi, Bryan Catanzaro, Yejin Choi<br>
+                                arXiv:2504.04383
                             </li>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2205.13636" title="Quark: Controllable Text Generation with Reinforced Unlearning">Quark</a>
-                                    <small>NeurIPS 2022 · Oral</small>
-                                </div>
-                                <p>We group the model’s outputs by reward and train it on every group. A single token then steers it toward less toxic or repetitive text.</p>
+                                <a href="https://arxiv.org/abs/2205.13636"><b>Quark:</b> Controllable Text Generation with Reinforced Unlearning</a><br>
+                                <strong>Ximing Lu</strong>, Sean Welleck, Jack Hessel, Liwei Jiang, Lianhui Qin, Peter West, Prithviraj Ammanabrolu, Yejin Choi<br>
+                                NeurIPS 2022, <font color="#E67E22"><strong>Oral</strong></font>
                             </li>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2112.08726" title="NeuroLogic A*esque Decoding: Constrained Text Generation with Lookahead Heuristics">NeuroLogic A*esque Decoding</a>
-                                    <small>NAACL 2022 · <strong>Best Paper Award</strong></small>
-                                </div>
-                                <p>The decoder looks ahead before choosing the next word, favoring sentences that can still include all the required phrases.</p>
+                                <a href="https://arxiv.org/abs/2112.08726"><b>NeuroLogic A*esque Decoding:</b> Constrained Text Generation with Lookahead Heuristics</a><br>
+                                <strong>Ximing Lu</strong>, +Sean Welleck, +Peter West, Liwei Jiang, Jungo Kasai, Daniel Khashabi, Ronan Le Bras, Lianhui Qin, Youngjae Yu, Rowan Zellers, Noah Smith, Yejin Choi<br>
+                                NAACL 2022, <font color="red"> <strong>Best Paper Award</strong> </font>
                             </li>
                         </ul>
                         <h3>Where do language models fall short?</h3>
                         <ul>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2410.04265" title="AI as Humanity&#x27;s Salieri: Quantifying Linguistic Creativity of Language Models via Systematic Attribution of Machine Text against Web Text">AI as Humanity’s Salieri</a>
-                                    <small>ICLR 2025 · Oral</small>
-                                </div>
-                                <p>We measured originality by matching passages against web text. Professional writers scored 66% higher on average than the models we tested.</p>
+                                <a href="https://arxiv.org/abs/2410.04265"><b>AI as Humanity's Salieri:</b> Quantifying Linguistic Creativity of Language Models via Systematic Attribution of Machine Text against Web Text</a><br>
+                                <strong>Ximing Lu</strong>, Melanie Sclar, Skyler Hallinan, Niloofar Mireshghallah, Jiacheng Liu, Seungju Han, Allyson Ettinger, Liwei Jiang, Khyathi Chandu, Nouha Dziri, Yejin Choi<br>
+                                ICLR 2025, <font color="#E67E22"><strong>Oral (1.8%)</strong></font><br>
+                                <font color="#FB4485"><b>Featured:</b></font> <a href="https://www.science.org/content/article/ai-writing-improving-it-still-can-t-match-human-creativity" target="_blank">Science Magazine (News from Science)</a> &middot; <a href="https://america.cgtn.com/2025/05/30/can-ai-match-human-creativity/" target="_blank">CGTN America</a> &middot; <a href="https://www.aiwire.net/2024/12/24/despite-rapid-advances-studies-show-ai-cant-match-human-creativity/" target="_blank">AIwire</a> &middot; <a href="https://www.ploutos.dev/streams/innocent-tamarin" target="_blank">Ploutos AI</a>
                             </li>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2311.00059" title="The Generative AI Paradox: “What It Can Create, It May Not Understand”">The Generative AI Paradox</a>
-                                    <small>ICLR 2024</small>
-                                </div>
-                                <p>In our experiments, models sometimes surpassed people at generating text and images yet struggled to judge the same kinds of work.</p>
+                                <a href="https://arxiv.org/abs/2311.00059"><b>The Generative AI Paradox:</b> &ldquo;What It Can Create, It May Not Understand&rdquo;</a><br>
+                                *Peter West, *<strong>Ximing Lu</strong>, *Nouha Dziri, *Faeze Brahman, *Linjie Li, Jena D. Hwang, Liwei Jiang, Jillian Fisher, Abhilasha Ravichander, Khyathi Chandu, Benjamin Newman, Pang Wei Koh, Allyson Ettinger, Yejin Choi<br>
+                                ICLR 2024
                             </li>
                             <li>
-                                <div>
-                                    <a href="https://arxiv.org/abs/2305.18654" title="Faith and Fate: Limits of Transformers on Compositionality">Faith and Fate</a>
-                                    <small>NeurIPS 2023 · Spotlight</small>
-                                </div>
-                                <p>On tasks like multiplication and logic puzzles, models often solved individual steps correctly but failed as more steps depended on one another.</p>
+                                <a href="https://arxiv.org/abs/2305.18654"><b>Faith and Fate:</b> Limits of Transformers on Compositionality</a><br>
+                                *Nouha Dziri, *<strong>Ximing Lu</strong>, *Melanie Sclar, +Xiang Lorraine Li, +Liwei Jiang, +Bill Yuchen Lin, Sean Welleck, Peter West, Chandra Bhagavatula, Ronan Le Bras, Jena Hwang, Soumya Sanyal, Xiang Ren, Allyson Ettinger, Zaid Harchaoui, Yejin Choi<br>
+                                NeurIPS 2023, <font color="#E67E22"><strong>Spotlight</strong></font><br>
+                                <font color="#FB4485"><b>Featured:</b></font> <a href="https://twitter.com/nouhadziri/status/1663936258991853575" target="_blank">484K views on Twitter/X</a> &middot; <a href="https://x.com/ylecun/status/1666877129395404812" target="_blank">Reposted by Yann LeCun</a> &middot; <a href="https://x.com/sirbayes/status/1669500394572247041" target="_blank">Reposted by Kevin Murphy</a> &middot; <a href="https://x.com/y0b1byte/status/1671148393194831872" target="_blank">Endorsed by Vitaly Kurin (NVIDIA)</a> &middot; <a href="https://www.youtube.com/watch?v=xKKnWcJo0vE" target="_blank">YouTube (Automata Learning Lab)</a> &middot; <a href="https://www.youtube.com/watch?v=Fyz3Zai0OoM" target="_blank">YouTube (mardin mardin)</a>
                             </li>
                         </ul>
                         <a href="#all-papers" id="more-papers" hidden>Show all 75 papers ↑</a>
